@@ -1,0 +1,96 @@
+"""Tests for model/gen_vectors.py (vector format per contracts/mx_dot.md)."""
+import random
+from pathlib import Path
+
+import pytest
+
+from model import gen_vectors as gv
+from model.mxref import block_sum, mx_dot_bits, unpack_elems
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_line_format():
+    a = gv.pack_elems([1] + [0] * 30 + [0xF])
+    line = gv.format_line(a, 0x7F, 0, 0xFF, 0x7FC00000)
+    assert line == "f0000000000000000000000000000001 7f 00000000000000000000000000000000 ff 7fc00000"
+    assert gv.parse_line(line) == (a, 0x7F, 0, 0xFF, 0x7FC00000)
+    assert gv.parse_line("  # comment only") is None
+    assert gv.parse_line("") is None
+    assert gv.parse_line(line + "   # trailing comment") == (a, 0x7F, 0, 0xFF, 0x7FC00000)
+    with pytest.raises(ValueError):
+        gv.parse_line("00 7f 00 7f 00000000")
+
+
+def test_roundtrip_format(tmp_path):
+    rows = gv.random_set(seed=3, n=500)
+    p = tmp_path / "x.vec"
+    gv.write_vec(p, rows, header="test")
+    back = gv.read_vec(p)
+    assert back == [gv.row_tuple(r) for r in rows]
+    assert all(isinstance(x, int) for t in back for x in t)
+
+
+def test_deterministic_seed():
+    assert gv.random_set(seed=7, n=300) == gv.random_set(seed=7, n=300)
+    assert gv.random_set(seed=7, n=300) != gv.random_set(seed=8, n=300)
+
+
+def test_random_mix():
+    rows = gv.random_set(seed=1, n=4000)
+    kinds = [r.kind for r in rows]
+    assert abs(kinds.count("uniform") - 2000) < 200
+    assert abs(kinds.count("sparse") - 1000) < 150
+    assert abs(kinds.count("cancel") - 1000) < 150
+    for r in rows:
+        if r.kind == "sparse":
+            assert sum(1 for c in r.a if c & 7) <= 4 or sum(1 for c in r.b if c & 7) <= 4
+    scales = [s for r in rows for s in (r.sa, r.sb)]
+    mid = sum(1 for s in scales if 100 <= s <= 154)
+    # 70% from 100..154, 30% from the 8-entry boundary list, 3 of which (126..128) also lie in 100..154
+    assert 0.78 < mid / len(scales) < 0.85
+    assert sum(1 for s in scales if s == 0xFF) > 0
+    # cancellation-heavy rows produce many exact zeros
+    assert sum(1 for r in rows if r.kind == "cancel" and block_sum(r.a, r.b) == 0) > 100
+
+
+def test_directed_covers_focus():
+    rows = gv.directed_set()
+    tags = {r.kind for r in rows}
+    for t in ["nan_a", "nan_b", "nan_both", "zero_sum", "all_neg_zero", "overflow_pos", "overflow_neg",
+              "tie_sub_up", "tie_sub_down", "signed_zero", "normal_exact", "code_pair", "lane", "max_s_pos",
+              "max_s_neg", "scale_pair", "sub_boundary", "overflow_ulp"]:
+        assert t in tags, t
+    exp = {r.kind: [] for r in rows}
+    for r in rows:
+        exp[r.kind].append(r.expected)
+    assert set(exp["nan_both"]) == {0x7FC00000}
+    assert 0xFF800000 in exp["overflow_neg"] and 0x7F800000 in exp["overflow_pos"]
+    assert 0x80000000 in exp["signed_zero"]
+    assert 0x3FA00000 in exp["normal_exact"]
+    assert len(exp["code_pair"]) == 256
+    # boundary sweep reaches both sides of the smallest normal and both sides of overflow
+    sb = exp["sub_boundary"]
+    assert any(0 < (e & 0x7FFFFFFF) < 0x00800000 for e in sb) and any((e & 0x7F800000) == 0x00800000 for e in sb)
+    ou = exp["overflow_ulp"]
+    assert any((e & 0x7FFFFFFF) == 0x7F800000 for e in ou) and any((e & 0x7F800000) == 0x7F000000 for e in ou)
+    for r in rows:
+        assert r.expected == mx_dot_bits(r.a, r.sa, r.b, r.sb)
+
+
+def test_expected_matches_model():
+    """Re-compute 1,000 random lines of the committed vector files with the model."""
+    rng = random.Random(1234)
+    for name in ["directed.vec", "random_s1.vec"]:
+        path = ROOT / "vectors" / name
+        assert path.exists(), path
+        rows = gv.read_vec(path)
+        assert len(rows) > 0
+        pick = rows if len(rows) <= 1000 else rng.sample(rows, 1000)
+        for a, sa, b, sb, e in pick:
+            assert mx_dot_bits(unpack_elems(a), sa, unpack_elems(b), sb) == e
+
+
+def test_committed_size():
+    total = sum(p.stat().st_size for p in (ROOT / "vectors").glob("*.vec"))
+    assert total <= 20 * 1024 * 1024

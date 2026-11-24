@@ -91,14 +91,14 @@ OpenROAD-flow-scripts Docker image with the ASAP7 platform.
 **Interfaces:** CLI `uv run python -m model.gen_vectors --out vectors/ --seed 1 --random 100000`; reader
 `model.gen_vectors.read_vec(path) -> list[tuple[int,int,int,int,int]]` (a, sa, b, sb, expected).
 
-- [ ] Directed set covers: every Review Focus case; each E2M1 code against each code (with sa=sb=127); S=0 by
+- [x] Directed set covers: every Review Focus case; each E2M1 code against each code (with sa=sb=127); S=0 by
   cancellation; max |S| both signs; scales at 0, 1, 126, 127, 128, 253, 254, 0xFF and pairs that land at the
   normal/subnormal boundary, at a tie, and at overflow by one ulp.
-- [ ] Random set: half uniform codes; quarter sparse blocks (≤4 non-zero); quarter cancellation-heavy (pairs of equal
+- [x] Random set: half uniform codes; quarter sparse blocks (≤4 non-zero); quarter cancellation-heavy (pairs of equal
   and opposite products); scales: 70% in 100–154, 30% from the boundary list. Seeded and deterministic.
-- [ ] Tests: `test_roundtrip_format` (write → read equal); `test_deterministic_seed`; `test_expected_matches_model`
+- [x] Tests: `test_roundtrip_format` (write → read equal); `test_deterministic_seed`; `test_expected_matches_model`
   (re-computes 1,000 random lines).
-- [ ] Commit vectors and code.
+- [x] Commit vectors and code.
 
 ### Task 4: `mx_dot` RTL, `ARCH=1` (phase 1)
 
