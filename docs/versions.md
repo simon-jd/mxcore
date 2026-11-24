@@ -1,0 +1,25 @@
+# Tool versions
+
+Installed by `scripts/setup-tools.sh` (into `.tools/`, git-ignored) on 2026-11-24, host `home-ubuntu`
+(Linux 7.0.0-42, x86-64). Checked by `scripts/check-tools.sh all` (logs in `build/`).
+
+| Tool | Version / pin | Source |
+|---|---|---|
+| OSS CAD Suite | release `2026-11-24`, `oss-cad-suite-linux-x64-20261124.tgz`, sha256 `b19b923934ff1625c8d8057d1f652e37f4272bcb6a5e391df5b090d06ff51efb` | https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-11-24/oss-cad-suite-linux-x64-20261124.tgz |
+| ↳ Verilator | `5.055 devel rev v5.054-374-gb3a6da96b` (bundled; ≥ 5.040, no separate build needed) | OSS CAD Suite |
+| ↳ Yosys | `0.71+101 (git sha1 c20ecc62a)` with `slang.so` plugin (yosys-slang) | OSS CAD Suite |
+| ↳ SymbiYosys / solvers | `sby` from the suite; Z3 4.15.5; Boolector 3.2.4 | OSS CAD Suite |
+| UVM | IEEE 1800.2-2017 1.0 kit (upstream git state 60b56b09), commit `795b5f263c5d440c26e6d3598b406d44dd23fbd9` | https://github.com/antmicro/uvm-verilator (`master`) |
+| Verilator-UVM example | commit `e2c9b49ab9a99298190dd1fb580bd59e2c0a7dd8` (2026-04-20) | https://github.com/antmicro/verilator-uvm-example |
+| OpenROAD-flow-scripts | image `openroad/orfs@sha256:232178156fe8d320b2f025fd01c9a43d69e61ae9ff4ee98b45e77d4ffbd1b124` (Jenkins `OpenROAD-flow-scripts-Public/master` build 1825; image created 2026-11-24); Yosys 0.68+post inside | Docker Hub `openroad/orfs:latest` |
+| Python | CPython 3.12.15 via `uv` | `uv sync` (see `uv.lock`) |
+| cocotb | 2.1.0 | PyPI |
+| ml_dtypes | 0.7.0 | PyPI |
+| numpy / pytest | 2.5.5 / 9.2.0 | PyPI |
+
+Notes:
+- The Antmicro example's README fetches UVM 1800.2-2020.3.1 from accellera.org; this project follows the plan and uses
+  upstream UVM 2017-1.0 from Antmicro's GitHub mirror. The example passes with it: `UVM_ERROR : 0`, `UVM_FATAL : 0`
+  (`build/uvm-example/run.log`), compiled with `+define+UVM_NO_DPI`.
+- ORFS check: `make DESIGN_CONFIG=./designs/asap7/gcd/config.mk` inside the image runs to `6_final.gds`
+  (`build/orfs-gcd/flow.log`).

@@ -1,0 +1,11 @@
+.tools/
+build/
+out/
+.venv/
+*.vcd
+*.fst
+__pycache__/
+.pytest_cache/
+results.xml
+sim_build/
+obj_dir/

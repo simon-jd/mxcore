@@ -1,0 +1,19 @@
+[project]
+name = "mxcore"
+version = "0.1.0"
+description = "MXFP4 mx_dot unit: reference model, vectors, cocotb tests"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "cocotb>=2.0,<3",
+    "pytest",
+    "ml_dtypes",
+    "numpy",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+norecursedirs = ["tests/cocotb", ".tools", "build"]
