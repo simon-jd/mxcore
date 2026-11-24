@@ -1,4 +1,4 @@
 STATE: RUNNING
 PHASE1: DONE
-Task 8: ARCH=0 micro-architecture
-Note: Task 7 done; 8/8 mutants caught (also black-box for protocol mutants).
+Task 9: synthesis comparison
+Note: Task 8 done; ARCH=0 passes cocotb, UVM and formal; latency 6, 4 cycles/block.

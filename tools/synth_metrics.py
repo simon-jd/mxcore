@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-LAT = {"1": 2, "0": 5}
+LAT = {"1": 2, "0": 6}
 CPB = {"1": 1, "0": 4}
 
 

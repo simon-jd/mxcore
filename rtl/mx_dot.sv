@@ -12,7 +12,10 @@
 //             cycle c+2 when out_ready is not holding the pipeline. Throughput 1 block/cycle.
 //   ARCH = 0: 8 elements per cycle. The accepted block is held in an input register and the 8-lane datapath adds
 //             one quarter per cycle into the S accumulator (4 cycles); then the same rounding stage.
-//             Latency 5 cycles (accepted in cycle c -> out_valid in cycle c+5); a new block every 4 cycles.
+//             Latency 6 cycles (accepted in cycle c -> out_valid in cycle c+6); a new block every 4 cycles
+//             (in_ready is low while a block is in progress and rises for the cycle of its last quarter). A finished
+//             S that cannot enter stage 1 (output stalled) waits in a one-entry holding register, so the
+//             accumulator only stops when stage 1 and the holding register are both full.
 //
 // Handshake: the whole pipeline advances when the output register is empty or being read (adv). in_ready is a
 // register (no combinational path from out_ready); an input accepted while the pipeline is stalled goes into a
@@ -71,7 +74,9 @@ module mx_dot #(parameter int ARCH = 1) (   // ARCH 1: one block per cycle; ARCH
     logic signed [10:0] be;  // biased exponent if normal: p + e9 - 129
     logic [3:0]  r;      // right shift for subnormals, 1..13
     logic        guard, sticky;
-    logic [23:0] m;
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic [23:0] m;      // bit 23 (carry into the exponent) is dropped: subnormal rounding never reaches 2^-126
+    /* verilator lint_on UNUSEDSIGNAL */
     if (nan) return 32'h7FC0_0000;
     if (s == 14'sd0) return 32'h0000_0000;
     sign = s[13];
@@ -169,6 +174,82 @@ module mx_dot #(parameter int ARCH = 1) (   // ARCH 1: one block per cycle; ARCH
 
     assign n_front  = {1'b0, skid_v};
     assign front_ok = !(skid_v && rdy_q) && (!skid_v || o_v);  // a full skid stops acceptance; it fills only on a stall
+  end else if (ARCH == 0) begin : g_arch0
+    // Input register holds the accepted block while the 8-lane datapath accumulates one quarter per cycle
+    // (k = 0..3). The finished S goes to stage 1 if it is free, otherwise to a one-entry holding register f
+    // (so the accumulator never waits on out_ready unless both stage 1 and f are full).
+    logic         in_v;
+    logic [1:0]   k;
+    logic [127:0] blk_a, blk_b;
+    logic [7:0]   blk_sa, blk_sb;
+    logic signed [13:0] acc_s;
+    logic         f_v;
+    logic signed [13:0] f_s;
+    logic [8:0]   f_e;
+    logic         f_nan;
+
+    wire [31:0] qa = blk_a[32*k +: 32];
+    wire [31:0] qb = blk_b[32*k +: 32];
+    wire signed [13:0] part  = sum8(qa, qb);
+    wire signed [13:0] total = acc_s + part;               // valid when k == 3
+    wire [8:0]   blk_e   = 9'(blk_sa) + 9'(blk_sb);
+    wire         blk_nan = (blk_sa == 8'hFF) || (blk_sb == 8'hFF);
+
+    wire s1_free = adv || !s1_v;                          // stage 1 may be loaded at this edge
+    wire fin     = in_v && (k == 2'd3);                   // last quarter in this cycle
+    wire step    = in_v && (k != 2'd3 || !f_v || s1_free); // the accumulator advances
+
+    always_ff @(posedge clk) begin
+      logic in_v_n, f_v_n;
+      logic [1:0] k_n;
+      if (!rst_n) begin
+        rdy_q <= 1'b0;
+        in_v  <= 1'b0;
+        k     <= 2'd0;
+        f_v   <= 1'b0;
+        s1_v  <= 1'b0;
+      end else begin
+        in_v_n = in_v;
+        k_n    = k;
+        f_v_n  = f_v;
+        // accumulator
+        if (step) begin
+          acc_s <= (k == 2'd0) ? part : acc_s + part;
+          k_n = k + 2'd1;
+          if (fin) in_v_n = 1'b0;
+        end
+        // stage 1 and the holding register (f is older than a block finishing now)
+        if (s1_free) begin
+          if (f_v) begin
+            s1_v <= 1'b1; s1_s <= f_s; s1_e <= f_e; s1_nan <= f_nan;
+            f_v_n = fin;  // a block finishing now takes f's place
+          end else if (fin) begin
+            s1_v <= 1'b1; s1_s <= total; s1_e <= blk_e; s1_nan <= blk_nan;
+          end else begin
+            s1_v <= 1'b0;
+          end
+        end else if (fin && !f_v) begin
+          f_v_n = 1'b1;
+        end
+        if (fin && step && (f_v || !s1_free)) begin
+          f_s <= total; f_e <= blk_e; f_nan <= blk_nan;
+        end
+        // accept a new block (rdy_q guarantees the input register is free at this edge)
+        if (acc) begin
+          in_v_n = 1'b1;
+          k_n    = 2'd0;
+          blk_a <= a_elems; blk_b <= b_elems; blk_sa <= a_scale; blk_sb <= b_scale;
+        end
+        in_v <= in_v_n;
+        k    <= k_n;
+        f_v  <= f_v_n;
+        // ready for the next edge only if the input register is certain to be free then, whatever out_ready does
+        rdy_q <= !in_v_n || (k_n == 2'd3 && !f_v_n);
+      end
+    end
+
+    assign n_front  = 2'(in_v) + 2'(f_v);
+    assign front_ok = (!rdy_q || !in_v || (k == 2'd3 && !f_v)) && (!f_v || (s1_v && o_v));
   end else begin : g_arch_bad
     initial $fatal(1, "mx_dot: ARCH=%0d not supported", ARCH);
   end

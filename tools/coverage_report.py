@@ -59,6 +59,12 @@ def parse(path):
     return hits
 
 
+# Bins that cannot be hit for a given ARCH by construction (docs/coverage_plan.md, exclusions). They are still
+# printed, but they do not count towards the required total.
+EXCLUDED = {"0": {"back-to-back acceptance": "ARCH=0 accepts one block per 4 cycles; two acceptances are never on "
+                                             "consecutive cycles (in_ready drops after an acceptance)"}}
+
+
 def git(*args):
     return subprocess.run(["git", *args], capture_output=True, text=True).stdout.strip()
 
@@ -84,15 +90,22 @@ def main():
     lines.append("| required bin | " + " | ".join(tests) + " | total |")
     lines.append("|---|" + "---:|" * (len(tests) + 1))
     missing = []
+    excl = EXCLUDED.get(args.arch, {})
     for label, key in REQUIRED:
         row = [str(per_test[t].get(key, 0)) for t in tests]
         tot = merged.get(key, 0)
+        if label in excl:
+            lines.append(f"| {label} (excluded) | " + " | ".join(row) + f" | {tot} |")
+            continue
         if tot == 0:
             missing.append(label)
         lines.append(f"| {label} | " + " | ".join(row) + f" | {'**0**' if tot == 0 else tot} |")
     lines.append("")
-    lines.append(f"Required bins hit: {len(REQUIRED) - len(missing)}/{len(REQUIRED)}"
+    n_req = len(REQUIRED) - len(excl)
+    lines.append(f"Required bins hit: {n_req - len(missing)}/{n_req}"
                  + (f"; missing: {', '.join(missing)}" if missing else "") + ".")
+    for label, why in excl.items():
+        lines.append(f"Excluded for ARCH={args.arch}: {label} ({why}).")
     lines.append("")
     text = "\n".join(lines)
     print(text)

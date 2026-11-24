@@ -166,8 +166,8 @@ coverage collector, env), `uvm/tests/*.sv` (`directed_test`, `random_test`, `bac
 **Files:** Modify `rtl/mx_dot.sv` (generate branch for `ARCH=0`: 8 elements per cycle, 4 cycles per block, `in_ready`
 low while a block is in progress).
 
-- [ ] Run the full cocotb and UVM regressions and the formal checks with `ARCH=0`; all pass bit-exact.
-- [ ] Record latency and cycles per block for both in `docs/results/ppa.md`; commit.
+- [x] Run the full cocotb and UVM regressions and the formal checks with `ARCH=0`; all pass bit-exact.
+- [x] Record latency and cycles per block for both in `docs/results/ppa.md`; commit.
 
 ### Task 9: Synthesis comparison (phase 2)
 

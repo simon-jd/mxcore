@@ -22,8 +22,9 @@ module mx_dot_props #(parameter int ARCH = 1) (
   input logic [1:0]  n_front,
   input logic        front_ok
 );
-  localparam int LAT = (ARCH == 1) ? 2 : 5;
+  localparam int LAT = (ARCH == 1) ? 2 : 6;
 
+  /* verilator lint_off PROCASSINIT */  // initial values define the formal initial state
   logic       seen_reset = 1'b0;
   logic [2:0] outstanding = '0;
   wire        in_hs  = in_valid && in_ready;
@@ -76,7 +77,7 @@ module mx_dot_props #(parameter int ARCH = 1) (
 
     // reachability (formal cover mode; simulation coverage)
     c_stall3:     cover (stall_run == 2'd3);
-    c_full:       cover (seen_reset && rst_n && held == ((ARCH == 1) ? 3'd3 : 3'd2));
+    c_full:       cover (seen_reset && rst_n && held == ((ARCH == 1) ? 3'd3 : 3'd4));
     c_reset_busy: cover (past_busy && !rst_n);
     c_latency:    cover (lat_track[LAT] && rst_n && out_valid);
   end

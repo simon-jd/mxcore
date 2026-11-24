@@ -51,6 +51,7 @@ Property `cover` statements in `rtl/mx_dot_props.sv` (also reached in formal cov
 | E8M0 scale 0xFF combined with any particular element pattern | NaN wins regardless of elements; one bin per NaN side is enough |
 | `out_ready` / `in_valid` X or Z values | outside the contract (two-state stimulus only) |
 | ARCH=1 `in_ready` low without a stall | not reachable by design: ARCH=1 deasserts `in_ready` only while the skid buffer is full |
+| ARCH=0 back-to-back acceptance | not reachable by design: ARCH=0 accepts one block per 4 cycles, so two acceptances are never on consecutive cycles. `tools/coverage_report.py` still prints the bin for ARCH=0 but does not count it as required (24 required bins instead of 25) |
 
 ## Where the results are
 
