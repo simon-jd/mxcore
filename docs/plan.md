@@ -107,16 +107,16 @@ target `make cocotb`.
 
 **Interfaces:** ports exactly as in the contract. Document latency for `ARCH=1` in a header comment.
 
-- [ ] Tests first (cocotb, reading vectors via `read_vec`): `test_directed` (all directed lines, `out_ready` always 1);
+- [x] Tests first (cocotb, reading vectors via `read_vec`): `test_directed` (all directed lines, `out_ready` always 1);
   `test_random_backpressure` (10,000 random lines; `in_valid` and `out_ready` each random with p=0.7; compare in
   order); `test_backpressure_long` (hold `out_ready` low 50 cycles with ≥3 results pending; output stable; all results
   arrive after release); `test_reset_inflight` (accept 3, reset for 2 cycles, then 2 more: exactly 2 results, the last
   two). Run: `make cocotb` → expect failures before the RTL exists.
-- [ ] Implement: decode to q values, 32 signed 5-bit×5-bit products, adder tree to a signed 14-bit S, then the
+- [x] Implement: decode to q values, 32 signed 5-bit×5-bit products, adder tree to a signed 14-bit S, then the
   normalisation/rounding stage for the exponent `sa+sb−256`, pipelined with a skid buffer so `in_ready` follows the
   contract under backpressure.
-- [ ] `make cocotb` passes all four tests, bit-exact; commit. **Phase 1 done**: add the line `PHASE1: DONE` to
-  `STATUS.md` (the H3 project waits for it before using this RTL) and commit.
+- [x] `make cocotb` passes all four tests, bit-exact; commit. **Phase 1 done**: add the line `PHASE1: DONE` to
+  `STATUS.md` (H3 waits for it before using this RTL) and commit.
 
 ### Task 5: UVM environment on Verilator (phase 2)
 
