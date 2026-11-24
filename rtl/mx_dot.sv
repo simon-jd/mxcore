@@ -103,6 +103,9 @@ module mx_dot #(parameter int ARCH = 1) (   // ARCH 1: one block per cycle; ARCH
   logic               o_v;
   logic [31:0]        o_d;
   logic               rdy_q;
+  // Verification observability (read by rtl/mx_dot_props.sv through bind; no fan-out, removed by synthesis):
+  logic [1:0]         n_front;   // transactions held by the front end
+  logic               front_ok;  // front-end state invariant
 
   wire adv = !o_v || out_ready;  // output register empty or being consumed: everything may move
   wire acc = in_valid && rdy_q;  // transaction accepted this cycle
@@ -163,6 +166,9 @@ module mx_dot #(parameter int ARCH = 1) (   // ARCH 1: one block per cycle; ARCH
         rdy_q <= adv ? 1'b1 : !(skid_v || acc);
       end
     end
+
+    assign n_front  = {1'b0, skid_v};
+    assign front_ok = !(skid_v && rdy_q) && (!skid_v || o_v);  // a full skid stops acceptance; it fills only on a stall
   end else begin : g_arch_bad
     initial $fatal(1, "mx_dot: ARCH=%0d not supported", ARCH);
   end

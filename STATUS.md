@@ -1,4 +1,4 @@
 STATE: RUNNING
 PHASE1: DONE
-Task 6: coverage plan, SVA and formal
-Note: Task 5 done; UVM (4 tests) passes on ARCH=1 with covergroup coverage.
+Task 7: seeded bugs
+Note: Task 6 done; formal ARCH=1 PASS (prove/bmc/cover), coverage 25/25 required bins.

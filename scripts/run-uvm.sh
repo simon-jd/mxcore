@@ -11,14 +11,14 @@ shift $(( $# < 3 ? $# : 3 ))
 OUT="$MXROOT/build/uvm/arch$ARCH"
 mkdir -p "$OUT"
 cd "$MXROOT"
-SRCS=(uvm/mx_dot_if.sv rtl/mx_dot.sv uvm/mx_pkg.sv uvm/mx_tests_pkg.sv uvm/tb_top.sv)
+SRCS=(uvm/mx_dot_if.sv rtl/mx_dot.sv rtl/mx_dot_props.sv uvm/mx_pkg.sv uvm/mx_tests_pkg.sv uvm/tb_top.sv)
 STAMP="$OUT/obj_dir/Vtb_top"
 need_build=0
 [ -x "$STAMP" ] || need_build=1
 for f in "${SRCS[@]}" uvm/tests/*.sv; do [ "$f" -nt "$STAMP" ] && need_build=1; done
 if [ "$need_build" = 1 ]; then
   echo "building ARCH=$ARCH (log $OUT/build.log)"
-  verilator --binary -j "$(nproc)" --timing --coverage -Wno-fatal -Wno-lint -Wno-style \
+  verilator --binary -j "$(nproc)" --timing --coverage --assert --timescale 1ns/1ps -Wno-fatal -Wno-lint -Wno-style \
     --Mdir "$OUT/obj_dir" --top-module tb_top -o Vtb_top \
     +incdir+"$UVM_HOME" +incdir+uvm +define+UVM_NO_DPI +define+ARCH="$ARCH" \
     "$UVM_HOME/uvm_pkg.sv" "${SRCS[@]}" > "$OUT/build.log" 2>&1

@@ -7,11 +7,11 @@ ARCH ?= 1
 export ARCH
 SIM ?= verilator
 TOPLEVEL_LANG = verilog
-VERILOG_SOURCES = $(ROOT)/rtl/mx_dot.sv
+VERILOG_SOURCES = $(ROOT)/rtl/mx_dot.sv $(ROOT)/rtl/mx_dot_props.sv
 COCOTB_TOPLEVEL = mx_dot
 COCOTB_TEST_MODULES = test_mx_dot
 SIM_BUILD = $(ROOT)/build/cocotb/arch$(ARCH)/sim_build
 COCOTB_RESULTS_FILE = $(ROOT)/build/cocotb/arch$(ARCH)/results.xml
-EXTRA_ARGS += -GARCH=$(ARCH) -Wall -Wno-fatal
+EXTRA_ARGS += -GARCH=$(ARCH) -Wall -Wno-fatal --assert
 
 include $(shell cocotb-config --makefiles)/Makefile.sim

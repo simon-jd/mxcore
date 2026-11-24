@@ -3,7 +3,7 @@ ARCH ?= 1
 TEST ?= directed_test
 SEED ?= 1
 UVM_TESTS := directed_test random_test backpressure_test reset_inflight_test
-.PHONY: test cocotb vectors uvm uvm-all
+.PHONY: test cocotb vectors uvm uvm-all coverage formal
 
 test:
 	uv run pytest -q tests
@@ -21,3 +21,9 @@ uvm:
 
 uvm-all:
 	set -e; for t in $(UVM_TESTS); do bash scripts/run-uvm.sh $$t $(ARCH) $(SEED); done
+
+coverage:
+	python3 tools/coverage_report.py --arch $(ARCH) --out build/uvm/coverage_arch$(ARCH).md $(foreach t,$(UVM_TESTS),build/uvm/arch$(ARCH)/$(t)_s$(SEED).dat)
+
+formal:
+	bash scripts/formal.sh prove_a$(ARCH) bmc_a$(ARCH) cover_a$(ARCH)

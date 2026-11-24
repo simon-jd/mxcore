@@ -138,17 +138,17 @@ coverage collector, env), `uvm/tests/*.sv` (`directed_test`, `random_test`, `bac
 **Files:** Create `docs/coverage_plan.md`, `rtl/mx_dot_props.sv` (bound to `mx_dot`), `formal/mx_dot.sby`,
 `docs/results/coverage.md`, `docs/results/formal.md`.
 
-- [ ] `docs/coverage_plan.md`: each bin with its reason, and an **exclusions** table with reasons. Required bins:
+- [x] `docs/coverage_plan.md`: each bin with its reason, and an **exclusions** table with reasons. Required bins:
   result class {NaN, +0 from cancellation, +0 from all-zero, normal, subnormal, ±Inf}; subnormal tie rounding up and
   down; round to signed zero; scale NaN on A / B / both; max |S| both signs; out-stall ≥ 3 and ≥ 50 cycles with data
   stable; reset with 1 and with ≥ 2 in flight; back-to-back acceptance. Exclusions include E2M1 NaN/Inf (no encoding)
   and ties outside the subnormal range (impossible: |S| < 2^13).
-- [ ] SVA: `p_out_stable` (stall keeps valid and data), `p_no_spurious_out` (outputs never exceed accepted inputs
+- [x] SVA: `p_out_stable` (stall keeps valid and data), `p_no_spurious_out` (outputs never exceed accepted inputs
   since reset), `p_reset_clears` (no `out_valid` in and right after reset), `p_bounded_latency` (with `out_ready`
   high, a result within LAT cycles of acceptance).
-- [ ] SymbiYosys (read SV with the yosys-slang plugin): prove the first three by k-induction, the last by BMC to depth
+- [x] SymbiYosys (read SV with the yosys-slang plugin): prove the first three by k-induction, the last by BMC to depth
   LAT+4; for both `ARCH` values.
-- [ ] Coverage report from the UVM runs: every required bin hit, or the gap explained. Commit.
+- [x] Coverage report from the UVM runs: every required bin hit, or the gap explained. Commit.
 
 ### Task 7: Seeded bugs (phase 2)
 
