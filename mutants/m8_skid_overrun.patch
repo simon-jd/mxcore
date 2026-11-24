@@ -1,0 +1,13 @@
+Mutant m8_skid_overrun: in_ready stays high while the skid buffer is full (accepted input overwrites the skid)
+
+--- a/rtl/mx_dot.sv	2026-11-24 11:53:57.296049539 -0800
++++ b/rtl/mx_dot.sv	2026-11-24 11:53:57.425956520 -0800
+@@ -163,7 +163,7 @@
+           skid_sa <= a_scale;
+           skid_sb <= b_scale;
+         end
+-        rdy_q <= adv ? 1'b1 : !(skid_v || acc);
++        rdy_q <= 1'b1;  // MUTANT
+       end
+     end
+ 

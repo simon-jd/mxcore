@@ -154,12 +154,12 @@ coverage collector, env), `uvm/tests/*.sv` (`directed_test`, `random_test`, `bac
 
 **Files:** Create `mutants/*.patch` (≥ 7), `tools/mutation.sh`, `docs/results/mutation.md`.
 
-- [ ] Mutants: ties round away from zero; subnormals flushed to zero; −0 instead of +0 on cancellation; NaN scale
+- [x] Mutants: ties round away from zero; subnormals flushed to zero; −0 instead of +0 on cancellation; NaN scale
   ignored on B only; `out_fp32` updates during a stall; one in-flight result survives reset; exponent offset −255
   instead of −256.
-- [ ] `tools/mutation.sh` applies each patch to a scratch copy, runs `make cocotb` and the UVM regression, and records
+- [x] `tools/mutation.sh` applies each patch to a scratch copy, runs `make cocotb` and the UVM regression, and records
   caught/missed and by which test. For each missed one, write why and whether a bin or test was added.
-- [ ] Commit.
+- [x] Commit.
 
 ### Task 8: `ARCH=0` micro-architecture (phase 2)
 

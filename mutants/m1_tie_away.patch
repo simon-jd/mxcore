@@ -1,0 +1,13 @@
+Mutant m1_tie_away: subnormal ties round away from zero instead of to even
+
+--- a/rtl/mx_dot.sv	2026-11-24 11:53:57.296049539 -0800
++++ b/rtl/mx_dot.sv	2026-11-24 11:53:57.309957332 -0800
+@@ -89,7 +89,7 @@
+     rem_mask = (13'd1 << (r - 4'd1)) - 13'd1;
+     guard    = mag[r - 4'd1];
+     sticky   = |(mag & rem_mask);
+-    m = 24'(sh) + 24'(guard & (sticky | sh[0]));
++    m = 24'(sh) + 24'(guard);
+     return {sign, 8'd0, m[22:0]};
+   endfunction
+ 

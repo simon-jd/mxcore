@@ -1,0 +1,13 @@
+Mutant m3_neg_zero: S == 0 (cancellation) returns -0 instead of +0
+
+--- a/rtl/mx_dot.sv	2026-11-24 11:53:57.296049539 -0800
++++ b/rtl/mx_dot.sv	2026-11-24 11:53:57.343957094 -0800
+@@ -73,7 +73,7 @@
+     logic        guard, sticky;
+     logic [23:0] m;
+     if (nan) return 32'h7FC0_0000;
+-    if (s == 14'sd0) return 32'h0000_0000;
++    if (s == 14'sd0) return 32'h8000_0000;
+     sign = s[13];
+     mag  = sign ? 13'(-s) : 13'(s);
+     p = 4'd0;

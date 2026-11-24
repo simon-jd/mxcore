@@ -1,0 +1,13 @@
+Mutant m6_reset_survivor: reset does not clear the output register's valid bit (one in-flight result survives)
+
+--- a/rtl/mx_dot.sv	2026-11-24 11:53:57.296049539 -0800
++++ b/rtl/mx_dot.sv	2026-11-24 11:53:57.386956793 -0800
+@@ -112,7 +112,7 @@
+ 
+   always_ff @(posedge clk) begin
+     if (!rst_n) begin
+-      o_v <= 1'b0;
++      o_v <= o_v;  // MUTANT
+     end else if (adv) begin
+       o_v <= s1_v;
+       if (s1_v) o_d <= to_fp32(s1_s, s1_e, s1_nan);
