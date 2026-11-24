@@ -174,11 +174,11 @@ low while a block is in progress).
 **Files:** Create `synth/config.mk` (ORFS design config, ASAP7), `synth/constraint.sdc`, `scripts/synth.sh`,
 complete `docs/results/ppa.md`.
 
-- [ ] Same clock target for both (start at 1.0 GHz; if both fail timing badly, pick the fastest period both meet and
+- [x] Same clock target for both (start at 1.0 GHz; if both fail timing badly, pick the fastest period both meet and
   report the sweep). Report per `ARCH`: cell area, worst slack, power estimate, latency (cycles), cycles per block,
   blocks per second per µm².
-- [ ] A short paragraph: what the 4× parallelism costs and whether an array should replicate `ARCH=1` or `ARCH=0`.
-- [ ] Commit.
+- [x] A short paragraph: what the 4× parallelism costs and whether an array should replicate `ARCH=1` or `ARCH=0`.
+- [x] Commit.
 
 ### Task 10: Wrap-up for review (end of this run)
 

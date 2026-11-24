@@ -1,4 +1,4 @@
 STATE: RUNNING
 PHASE1: DONE
-Task 9: synthesis comparison
-Note: Task 8 done; ARCH=0 passes cocotb, UVM and formal; latency 6, 4 cycles/block.
+Task 10: wrap-up for review
+Note: Task 9 done; both ARCH meet 1100 ps in ASAP7; ARCH=1 gives 1.86x blocks/s/um2.
