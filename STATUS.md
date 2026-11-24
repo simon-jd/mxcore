@@ -1,4 +1,5 @@
-STATE: RUNNING
+STATE: DONE
 PHASE1: DONE
-Task 10: wrap-up for review
-Note: Task 9 done; both ARCH meet 1100 ps in ASAP7; ARCH=1 gives 1.86x blocks/s/um2.
+All plan tasks (1-10) done. Last: h1: wrap-up for review.
+Clean-checkout regression (scripts/regress.sh) passes for ARCH=1 and ARCH=0.
+Summary: README.md; review notes: docs/review/phase2.md.

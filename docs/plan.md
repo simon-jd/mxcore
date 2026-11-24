@@ -186,4 +186,4 @@ complete `docs/results/ppa.md`.
 Verilator, ORFS, ml_dtypes), `docs/review/phase2.md` (one page: design decisions, what was tried, the numbers, open
 questions), `STATUS.md` → `STATE: DONE`.
 
-- [ ] Full regression from a clean checkout passes (`make cocotb`, `make uvm` all tests both ARCH, formal); commit.
+- [x] Full regression from a clean checkout passes (`make cocotb`, `make uvm` all tests both ARCH, formal); commit.
