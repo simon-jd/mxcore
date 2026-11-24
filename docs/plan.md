@@ -124,14 +124,14 @@ target `make cocotb`.
 coverage collector, env), `uvm/tests/*.sv` (`directed_test`, `random_test`, `backpressure_test`,
 `reset_inflight_test`), `uvm/tb_top.sv`, `Makefile` target `make uvm TEST=<name> ARCH=<0|1>`.
 
-- [ ] Sequences read vector files (plusarg `+VEC=<path>`); randomisation is in timing only: inter-transaction gaps,
+- [x] Sequences read vector files (plusarg `+VEC=<path>`); randomisation is in timing only: inter-transaction gaps,
   `out_ready` patterns (always/50%/bursty/long stalls) and reset points, constrained by knobs on the test.
-- [ ] Scoreboard: in-order compare of `out_fp32` against the item's expected; prints the first 10 mismatches with
+- [x] Scoreboard: in-order compare of `out_fp32` against the item's expected; prints the first 10 mismatches with
   decoded fields and fails the test on any.
-- [ ] Coverage: try SystemVerilog covergroups under Verilator; if not supported, the output monitor writes a
+- [x] Coverage: try SystemVerilog covergroups under Verilator; if not supported, the output monitor writes a
   transaction log and `tools/coverage.py` computes the bins, and protocol bins use `cover property`. Record which in
   `docs/coverage_plan.md`.
-- [ ] Run all four tests for `ARCH=1`; commit.
+- [x] Run all four tests for `ARCH=1`; commit.
 
 ### Task 6: Coverage plan, SVA and formal (phase 2)
 
