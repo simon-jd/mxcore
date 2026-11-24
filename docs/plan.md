@@ -72,7 +72,7 @@ OpenROAD-flow-scripts Docker image with the ASAP7 platform.
 - `round_to_fp32_bits(sign: int, value: Fraction) -> int` — RNE, subnormals, ±Inf
 - `pack_elems(codes: list[int]) -> int` / `unpack_elems(v: int) -> list[int]` — 128-bit layout from the contract
 
-- [ ] Tests first: `test_decode_table` (all 16 codes vs the contract table, −0 for code 8);
+- [x] Tests first: `test_decode_table` (all 16 codes vs the contract table, −0 for code 8);
   `test_decode_matches_ml_dtypes` (all 16 E2M1 codes and E8M0 codes 0–254 vs `ml_dtypes` `float4_e2m1fn` /
   `float8_e8m0fnu`); `test_products_match_ml_dtypes` (all 256 element pairs, exact); `test_nan_scale_any_side`
   (sa=0xFF, sb=0xFF, both → `0x7FC00000`); `test_zero_sum_is_plus_zero` (all −0 elements; and +3·+1 with −3·+1 →
@@ -80,8 +80,8 @@ OpenROAD-flow-scripts Docker image with the ASAP7 platform.
   `0xFF800000`); `test_subnormal_ties_even` (choose S and scales so the exact value is a tie halfway between two
   subnormals; expect the even one, both directions); `test_round_to_signed_zero` (S=−1 with scales making |V| < half the
   smallest subnormal → `0x80000000`); `test_normal_exact` (S=5, sa=sb=127 → bits of 1.25); `test_pack_roundtrip`.
-- [ ] Implement with `fractions.Fraction`; no floats anywhere in the model.
-- [ ] `uv run pytest tests/test_mxref.py` passes; commit.
+- [x] Implement with `fractions.Fraction`; no floats anywhere in the model.
+- [x] `uv run pytest tests/test_mxref.py` passes; commit.
 
 ### Task 3: Vector generator (phase 1)
 
