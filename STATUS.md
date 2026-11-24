@@ -1,3 +1,4 @@
 STATE: RUNNING
-Task 4: mx_dot RTL ARCH=1
-Note: make cocotb passes 4/4 bit-exact (1276 directed + 10000 random with backpressure).
+PHASE1: DONE
+Task 5: UVM environment on Verilator
+Note: phase 1 done; rtl/mx_dot.sv (ARCH=1, latency 2) bit-exact vs vectors.
