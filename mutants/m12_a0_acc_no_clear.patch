@@ -1,0 +1,13 @@
+Mutant m12_a0_acc_no_clear [ARCH 0]: accumulator not cleared at the first quarter (sums leak between blocks)
+
+--- a/rtl/mx_dot.sv
++++ b/rtl/mx_dot.sv
+@@ -214,7 +214,7 @@
+         f_v_n  = f_v;
+         // accumulator
+         if (step) begin
+-          acc_s <= (k == 2'd0) ? part : acc_s + part;
++          acc_s <= acc_s + part;  // MUTANT
+           k_n = k + 2'd1;
+           if (fin) in_v_n = 1'b0;
+         end

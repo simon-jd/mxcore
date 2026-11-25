@@ -1,0 +1,13 @@
+Mutant m9_a0_short_block [ARCH 0]: lane counter off by one: the block finishes after 3 quarters (k == 2)
+
+--- a/rtl/mx_dot.sv
++++ b/rtl/mx_dot.sv
+@@ -196,7 +196,7 @@
+     wire         blk_nan = (blk_sa == 8'hFF) || (blk_sb == 8'hFF);
+ 
+     wire s1_free = adv || !s1_v;                          // stage 1 may be loaded at this edge
+-    wire fin     = in_v && (k == 2'd3);                   // last quarter in this cycle
++    wire fin     = in_v && (k == 2'd2);  // MUTANT                   // last quarter in this cycle
+     wire step    = in_v && (k != 2'd3 || !f_v || s1_free); // the accumulator advances
+ 
+     always_ff @(posedge clk) begin

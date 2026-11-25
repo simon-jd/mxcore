@@ -1,0 +1,13 @@
+Mutant m11_a0_early_ready [ARCH 0]: in_ready rises one quarter early (a new block overwrites the one in its last quarter)
+
+--- a/rtl/mx_dot.sv
++++ b/rtl/mx_dot.sv
+@@ -244,7 +244,7 @@
+         k    <= k_n;
+         f_v  <= f_v_n;
+         // ready for the next edge only if the input register is certain to be free then, whatever out_ready does
+-        rdy_q <= !in_v_n || (k_n == 2'd3 && !f_v_n);
++        rdy_q <= !in_v_n || (k_n == 2'd2 && !f_v_n);  // MUTANT
+       end
+     end
+ 

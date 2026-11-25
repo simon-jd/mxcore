@@ -1,8 +1,8 @@
-Mutant m2_sub_ftz: subnormal results flushed to zero
+Mutant m2_sub_ftz [ARCH 0,1]: subnormal results flushed to zero
 
---- a/rtl/mx_dot.sv	2026-11-24 11:53:57.296049539 -0800
-+++ b/rtl/mx_dot.sv	2026-11-24 11:53:57.328957199 -0800
-@@ -82,7 +82,7 @@
+--- a/rtl/mx_dot.sv
++++ b/rtl/mx_dot.sv
+@@ -87,7 +87,7 @@
      if (be >= 11'sd255) return {sign, 8'hFF, 23'd0};
      if (be >= 11'sd1) return {sign, be[7:0], 23'({10'd0, mag} << (5'd23 - 5'(p)))};
      // subnormal: value in units of 2^-149 is mag * 2^(e9 - 107)

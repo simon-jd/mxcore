@@ -1,0 +1,13 @@
+Mutant m10_a0_f_overwrite [ARCH 0]: holding register f is overwritten while the accumulator is stalled
+
+--- a/rtl/mx_dot.sv
++++ b/rtl/mx_dot.sv
+@@ -231,7 +231,7 @@
+         end else if (fin && !f_v) begin
+           f_v_n = 1'b1;
+         end
+-        if (fin && step && (f_v || !s1_free)) begin
++        if (fin && (f_v || !s1_free)) begin  // MUTANT
+           f_s <= total; f_e <= blk_e; f_nan <= blk_nan;
+         end
+         // accept a new block (rdy_q guarantees the input register is free at this edge)

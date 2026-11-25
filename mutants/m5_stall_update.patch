@@ -1,8 +1,8 @@
-Mutant m5_stall_update: out_fp32 reloads from stage 1 during an output stall
+Mutant m5_stall_update [ARCH 0,1]: out_fp32 reloads from stage 1 during an output stall
 
---- a/rtl/mx_dot.sv	2026-11-24 11:53:57.296049539 -0800
-+++ b/rtl/mx_dot.sv	2026-11-24 11:53:57.370956905 -0800
-@@ -116,6 +116,8 @@
+--- a/rtl/mx_dot.sv
++++ b/rtl/mx_dot.sv
+@@ -121,6 +121,8 @@
      end else if (adv) begin
        o_v <= s1_v;
        if (s1_v) o_d <= to_fp32(s1_s, s1_e, s1_nan);

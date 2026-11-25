@@ -1,8 +1,8 @@
-Mutant m6_reset_survivor: reset does not clear the output register's valid bit (one in-flight result survives)
+Mutant m6_reset_survivor [ARCH 0,1]: reset does not clear the output register's valid bit (one in-flight result survives)
 
---- a/rtl/mx_dot.sv	2026-11-24 11:53:57.296049539 -0800
-+++ b/rtl/mx_dot.sv	2026-11-24 11:53:57.386956793 -0800
-@@ -112,7 +112,7 @@
+--- a/rtl/mx_dot.sv
++++ b/rtl/mx_dot.sv
+@@ -117,7 +117,7 @@
  
    always_ff @(posedge clk) begin
      if (!rst_n) begin

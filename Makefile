@@ -3,7 +3,7 @@ ARCH ?= 1
 TEST ?= directed_test
 SEED ?= 1
 UVM_TESTS := directed_test random_test backpressure_test reset_inflight_test
-.PHONY: test cocotb vectors uvm uvm-all coverage formal
+.PHONY: test cocotb vectors uvm uvm-all coverage formal mutants mutation
 
 test:
 	uv run pytest -q tests
@@ -27,3 +27,9 @@ coverage:
 
 formal:
 	bash scripts/formal.sh prove_a$(ARCH) bmc_a$(ARCH) cover_a$(ARCH)
+
+mutants:
+	bash tools/gen_mutants.sh
+
+mutation:
+	bash tools/mutation.sh $(ARCH)

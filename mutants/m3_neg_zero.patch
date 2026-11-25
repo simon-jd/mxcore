@@ -1,10 +1,10 @@
-Mutant m3_neg_zero: S == 0 (cancellation) returns -0 instead of +0
+Mutant m3_neg_zero [ARCH 0,1]: S == 0 (cancellation) returns -0 instead of +0
 
---- a/rtl/mx_dot.sv	2026-11-24 11:53:57.296049539 -0800
-+++ b/rtl/mx_dot.sv	2026-11-24 11:53:57.343957094 -0800
-@@ -73,7 +73,7 @@
-     logic        guard, sticky;
-     logic [23:0] m;
+--- a/rtl/mx_dot.sv
++++ b/rtl/mx_dot.sv
+@@ -78,7 +78,7 @@
+     logic [23:0] m;      // bit 23 (carry into the exponent) is dropped: subnormal rounding never reaches 2^-126
+     /* verilator lint_on UNUSEDSIGNAL */
      if (nan) return 32'h7FC0_0000;
 -    if (s == 14'sd0) return 32'h0000_0000;
 +    if (s == 14'sd0) return 32'h8000_0000;

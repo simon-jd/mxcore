@@ -1,8 +1,8 @@
-Mutant m4_nan_b_ignored: NaN scale ignored on operand B
+Mutant m4_nan_b_ignored [ARCH 1]: NaN scale ignored on operand B
 
---- a/rtl/mx_dot.sv	2026-11-24 11:53:57.296049539 -0800
-+++ b/rtl/mx_dot.sv	2026-11-24 11:53:57.354957017 -0800
-@@ -154,7 +154,7 @@
+--- a/rtl/mx_dot.sv
++++ b/rtl/mx_dot.sv
+@@ -159,7 +159,7 @@
            if (src_v) begin
              s1_s   <= s_full;
              s1_e   <= 9'(src_sa) + 9'(src_sb);
