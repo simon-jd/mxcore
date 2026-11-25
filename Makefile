@@ -3,7 +3,7 @@ ARCH ?= 1
 TEST ?= directed_test
 SEED ?= 1
 UVM_TESTS := directed_test random_test backpressure_test reset_inflight_test
-.PHONY: test cocotb vectors uvm uvm-all coverage formal mutants mutation
+.PHONY: test cocotb vectors uvm uvm-all coverage formal mutants mutation regress
 
 test:
 	uv run pytest -q tests
@@ -33,3 +33,6 @@ mutants:
 
 mutation:
 	bash tools/mutation.sh $(ARCH)
+
+regress:
+	bash scripts/regress.sh $(if $(MUTATION),--mutation)
