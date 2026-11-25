@@ -153,10 +153,10 @@ itself is not edited.
 
 **Files:** Create `rtl/fp32_add.sv`, `tests/cocotb/test_fp32_add.py`, `Makefile` target `make cocotb-add`.
 
-- [ ] Tests first: all `fp32_add_*.vec` lines through a combinational wrapper, comparing z bits.
-- [ ] Implement: swap by magnitude, align with guard/round/sticky, add/subtract, leading-zero count, normalise,
+- [x] Tests first: all `fp32_add_*.vec` lines through a combinational wrapper, comparing z bits.
+- [x] Implement: swap by magnitude, align with guard/round/sticky, add/subtract, leading-zero count, normalise,
   RNE, subnormal/overflow handling, canonical NaN. Combinational. The PE registers its output.
-- [ ] Verify: `make cocotb-add` passes; commit `h1p3: fp32_add RTL`.
+- [x] Verify: `make cocotb-add` passes; commit `h1p3: fp32_add RTL`.
 
 ### Task 15: `mx_tile` core (4×4 output-stationary)
 

@@ -3,7 +3,7 @@ ARCH ?= 1
 TEST ?= directed_test
 SEED ?= 1
 UVM_TESTS := directed_test random_test backpressure_test reset_inflight_test
-.PHONY: test cocotb cocotb8 vectors uvm uvm-all coverage formal mutants mutation regress
+.PHONY: test cocotb cocotb8 cocotb-add vectors uvm uvm-all coverage formal mutants mutation regress
 
 test:
 	uv run pytest -q tests
@@ -25,6 +25,12 @@ cocotb8:
 	rm -f build/cocotb/dot8_f$(FMT)/results.xml
 	uv run $(MAKE) -C tests/cocotb TOP=mx_dot8 FMT=$(FMT)
 	uv run python scripts/check_results.py build/cocotb/dot8_f$(FMT)/results.xml 4
+
+cocotb-add:
+	mkdir -p build/cocotb/fp32_add
+	rm -f build/cocotb/fp32_add/results.xml
+	uv run $(MAKE) -C tests/cocotb TOP=fp32_add
+	uv run python scripts/check_results.py build/cocotb/fp32_add/results.xml 2
 
 uvm:
 	bash scripts/run-uvm.sh $(TEST) $(ARCH) $(SEED)

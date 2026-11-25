@@ -1,5 +1,5 @@
 # cocotb + Verilator. Run from the repo root with `make cocotb [ARCH=0|1]` (mx_dot, the default TOP),
-# `make cocotb8 FMT=1|2` (TOP=mx_dot8).
+# `make cocotb8 FMT=1|2` (TOP=mx_dot8), `make cocotb-add` (TOP=fp32_add).
 ROOT := $(abspath $(CURDIR)/../..)
 # appended, so the uv venv's python/cocotb come first and only verilator etc. come from the suite
 export PATH := $(PATH):$(ROOT)/.tools/oss-cad-suite/bin
@@ -21,6 +21,10 @@ VERILOG_SOURCES = $(ROOT)/rtl/mx_dot8.sv
 COCOTB_TEST_MODULES = test_mx_dot8
 OUTDIR = $(ROOT)/build/cocotb/dot8_f$(FMT)
 EXTRA_ARGS += -GFMT=$(FMT)
+else ifeq ($(TOP),fp32_add)
+VERILOG_SOURCES = $(ROOT)/rtl/fp32_add.sv
+COCOTB_TEST_MODULES = test_fp32_add
+OUTDIR = $(ROOT)/build/cocotb/fp32_add
 else
 $(error unknown TOP=$(TOP))
 endif
