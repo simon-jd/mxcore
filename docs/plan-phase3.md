@@ -171,11 +171,11 @@ itself is not edited.
 - `in_ready` is the AND of the PEs' readiness, which is equal by construction.
 - A 1-entry result buffer holds the finished C, so the next job's accumulation overlaps the drain.
 
-- [ ] Tests first (`read_tvec`): `test_tile_directed`, `test_tile_random_backpressure` (in_valid and out_ready p =
+- [x] Tests first (`read_tvec`): `test_tile_directed`, `test_tile_random_backpressure` (in_valid and out_ready p =
   0.7), `test_tile_back_to_back` (no idle cycle between jobs; next job's accumulation overlaps the drain),
   `test_tile_signed_zero`, `test_tile_reset_midjob`. Run for FMT 0, 1, 2.
-- [ ] Implement. Document latency (k-step → acc update) and the job-to-result latency for KB = 1 in the header.
-- [ ] Verify: `make cocotb-tile FMT=0|1|2` all pass; commit `h1p3: mx_tile core`.
+- [x] Implement. Document latency (k-step → acc update) and the job-to-result latency for KB = 1 in the header.
+- [x] Verify: `make cocotb-tile FMT=0|1|2` all pass; commit `h1p3: mx_tile core`.
 
 ### Task 16: `mx_tile_axi` (AXI4-Stream + AXI4-Lite CSR)
 
