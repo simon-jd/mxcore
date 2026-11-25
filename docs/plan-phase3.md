@@ -210,7 +210,7 @@ agent; master and slave roles), `uvm/tile/axil_pkg.sv` (agent, `reg2axil_adapter
 `uvm/tile/tb_tile.sv`, `scripts/run-uvm-tile.sh`, `Makefile` target `make uvm-tile TEST=<name> FMT=<0|1|2>` and
 `uvm-tile-all`.
 
-- [ ] Register model:
+- [x] Register model:
   - frontdoor through the AXI-Lite agent; explicit prediction via the monitor and `uvm_reg_predictor`;
   - `csr_hw_reset_test` runs `uvm_reg_hw_reset_seq`;
   - `csr_access_test` runs `uvm_reg_access_seq` (or `uvm_reg_bit_bash_seq`) with SOFT_RESET excluded through
@@ -218,16 +218,16 @@ agent; master and slave roles), `uvm/tile/axil_pkg.sv` (agent, `reg2axil_adapter
 
   If a built-in sequence does not run under Verilator, write an equivalent sequence on `reg.write/read/mirror` and
   record why in `docs/coverage_plan.md`.
-- [ ] Tests:
+- [x] Tests:
   - `tile_directed_test`, `tile_random_test`: jobs from vectors; timing randomised on all three streams, CSR
     programmed through the register model.
   - `tile_backpressure_test`: long TREADY stalls on C.
   - `tile_reset_test`: aresetn and SOFT_RESET at random points mid-job; the scoreboard drops the affected job.
   - `tile_err_test`: TLAST errors; ERR mirrored, then cleared with W1C through the model.
   - `csr_hw_reset_test`, `csr_access_test`.
-- [ ] The scoreboard compares C beats in order against the `.tvec` expected words and checks TLAST position and the
+- [x] The scoreboard compares C beats in order against the `.tvec` expected words and checks TLAST position and the
   JOBS register (read through the model at the end of the test).
-- [ ] Verify: `make uvm-tile-all FMT=0|1|2` pass with 0 UVM_ERROR; the existing `make uvm-all ARCH=0|1` still
+- [x] Verify: `make uvm-tile-all FMT=0|1|2` pass with 0 UVM_ERROR; the existing `make uvm-all ARCH=0|1` still
   passes; commit `h1p3: UVM environment and register model for mx_tile_axi`.
 
 ### Task 18: Coverage plan and coverage results for phase 3
