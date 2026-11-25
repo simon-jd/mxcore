@@ -10,6 +10,9 @@ test:
 
 vectors:
 	uv run python -m model.gen_vectors --out vectors/ --seed 1 --random 100000
+	uv run python -m model.gen_vectors --out vectors/ --seed 1 --set mx8 --random 20000
+	uv run python -m model.gen_vectors --out vectors/ --seed 1 --set fp32add --random 50000
+	uv run python -m model.gen_vectors --out vectors/ --seed 1 --set tile --jobs 300
 
 cocotb:
 	mkdir -p build/cocotb/arch$(ARCH)

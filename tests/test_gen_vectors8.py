@@ -1,0 +1,119 @@
+"""Tests for the phase-3 vector sets (model/gen_vectors8.py) and the unchanged MXFP4 vectors."""
+import filecmp
+import random
+from pathlib import Path
+
+import pytest
+
+from model import gen_vectors, gen_vectors8 as g8, mxref, tileref
+from model import mx8ref as m8
+
+ROOT = Path(__file__).resolve().parents[1]
+VEC = ROOT / "vectors"
+NEW_VEC8 = ["e4m3_directed.vec", "e4m3_random_s1.vec", "e5m2_directed.vec", "e5m2_random_s1.vec"]
+NEW_ADD = ["fp32_add_directed.vec", "fp32_add_random_s1.vec"]
+NEW_TILE = [f"tile_f{f}_{k}.tvec" for f in (0, 1, 2) for k in ("directed", "random_s1")]
+
+
+def test_mx4_vectors_unchanged(tmp_path):
+    gen_vectors.main(["--out", str(tmp_path), "--seed", "1", "--random", "100000"])
+    for n in ("directed.vec", "random_s1.vec"):
+        assert filecmp.cmp(tmp_path / n, VEC / n, shallow=False), n
+
+
+def test_sum_builder_exact():
+    rng = random.Random(9)
+    for fmt, bits in ((1, 40), (2, 64)):
+        for _ in range(300):
+            s = rng.randrange(-(1 << bits), 1 << bits)
+            a, b = g8.block_for_sum8(fmt, s)
+            assert len(a) == len(b) == 32
+            assert sum(m8.int_form(fmt, x) * m8.int_form(fmt, y) for x, y in zip(a, b)) == s
+
+
+@pytest.mark.parametrize("fmt", [1, 2])
+def test_directed8_kinds_and_expected(fmt):
+    rows = g8.directed8(fmt)
+    kinds = {r.kind.split(":")[0] for r in rows}
+    need = {"code_vs_one", "nan_elem", "nan_scale", "cancel_zero", "max_s", "tie_even_down", "tie_odd_up",
+            "tie_sticky_up", "tie_below", "tie_carry", "sub_tie", "sub_to_normal", "ovf_ulp", "max_fp32",
+            "boundary_scales", "neg_zero_underflow"}
+    if fmt == 2:
+        need |= {"inf_zero", "inf_opposite", "inf_same", "inf_beats_finite", "inf_nan_scale", "inf_nan_elem"}
+    else:
+        need |= {"e4m3_448"}
+    assert need <= kinds, need - kinds
+    for r in rows:
+        assert r.expected == m8.mx_dot8_bits(fmt, list(r.a), r.sa, list(r.b), r.sb)
+    exp = {r.expected for r in rows}
+    assert {0, mxref.NAN_BITS, mxref.POS_INF, mxref.POS_INF | 1 << 31, 1 << 31} <= exp
+    tie = {r.kind: r.expected for r in rows if r.kind.startswith("tie_")}
+    assert tie["tie_odd_up:0"] == tie["tie_even_down:0"] + 2
+    assert tie["tie_sticky_up:0"] == tie["tie_even_down:0"] + 1 == tie["tie_below:0"] + 1
+
+
+def test_vec8_roundtrip(tmp_path):
+    rows = g8.random8(1, 3, 50)
+    g8.write_vec8(tmp_path / "x.vec", rows)
+    back = g8.read_vec8(tmp_path / "x.vec")
+    assert back == [(m8.pack8(list(r.a)), r.sa, m8.pack8(list(r.b)), r.sb, r.expected) for r in rows]
+
+
+def test_add_and_tile_roundtrip(tmp_path):
+    pairs = g8.random_add(3, 100)
+    g8.write_add(tmp_path / "a.vec", pairs)
+    assert g8.read_add(tmp_path / "a.vec") == pairs
+    for fmt in (0, 1, 2):
+        jobs = g8.random_tile(fmt, 3, 5)
+        g8.write_tvec(tmp_path / "t.tvec", fmt, jobs)
+        assert g8.read_tvec(tmp_path / "t.tvec") == jobs
+
+
+def test_determinism():
+    assert g8.random8(2, 1, 30) == g8.random8(2, 1, 30) != g8.random8(2, 2, 30)
+    assert g8.random_add(1, 50) == g8.random_add(1, 50)
+    assert g8.random_tile(1, 1, 3) == g8.random_tile(1, 1, 3)
+
+
+@pytest.mark.parametrize("fmt", [0, 1, 2])
+def test_tile_directed_kinds(fmt):
+    jobs = g8.directed_tile(fmt)
+    kinds = {j.kind for j in jobs}
+    need = {"kb1", "kb2", "kb3", "kb7", "kb32", "k_order", "k_order_swapped", "neg_zero", "nan_mid_k",
+            "inf_then_ninf", "acc_overflow", "reuse_a", "pe_distinct", "subnormal_acc"}
+    assert need <= kinds, need - kinds
+    assert sum(j.kind == "reuse_a" for j in jobs) >= 4
+    ko = {j.kind: j.c for j in jobs}
+    assert ko["k_order"] != ko["k_order_swapped"]
+    assert mxref.NAN_BITS in ko["nan_mid_k"] and mxref.NAN_BITS in ko["inf_then_ninf"]
+    assert len(set(ko["pe_distinct"])) == 16
+    assert ko["subnormal_acc"][0] == 0x00800000 | 1 << 13  # 2^-126 + 2^-136 = min normal + 2^10 subnormal ulps
+
+
+@pytest.mark.parametrize("name", NEW_VEC8 + NEW_ADD + NEW_TILE)
+def test_committed_files_recheck(name):
+    path = VEC / name
+    assert path.exists(), f"{name} missing: run make vectors"
+    rng = random.Random(name)
+    if name in NEW_VEC8:
+        fmt = 1 if name.startswith("e4m3") else 2
+        lines = g8.read_vec8(path)
+        assert len(lines) >= 300
+        for a, sa, b, sb, e in rng.sample(lines, min(1000, len(lines))):
+            assert m8.mx_dot8_bits(fmt, m8.unpack8(a), sa, m8.unpack8(b), sb) == e
+    elif name in NEW_ADD:
+        lines = g8.read_add(path)
+        assert len(lines) >= 300
+        for x, y, z in rng.sample(lines, min(1000, len(lines))):
+            assert tileref.fp32_add_rne(x, y) == z
+    else:
+        fmt = int(name[6])
+        jobs = g8.read_tvec(path)
+        assert len(jobs) >= 12
+        for j in rng.sample(jobs, min(25, len(jobs))):
+            assert tuple(tileref.tile_ref(fmt, j.a, j.b)) == j.c
+
+
+def test_vector_budget():
+    total = sum(p.stat().st_size for p in VEC.iterdir() if p.is_file())
+    assert total <= 40 * 1024 * 1024

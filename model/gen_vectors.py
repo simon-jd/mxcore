@@ -266,9 +266,16 @@ def main(argv=None) -> None:
     ap.add_argument("--out", default="vectors/")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--random", type=int, default=100000)
+    ap.add_argument("--set", default="mx4", choices=("mx4", "mx8", "fp32add", "tile"),
+                    help="mx4 (default): mx_dot files; others: phase-3 sets (model/gen_vectors8.py)")
+    ap.add_argument("--jobs", type=int, default=300, help="random tile jobs per format (--set tile)")
     args = ap.parse_args(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    if args.set != "mx4":
+        from model import gen_vectors8
+        gen_vectors8.generate(out, args.set, args.seed, args.random, args.jobs)
+        return
     d = directed_set()
     write_vec(out / "directed.vec", d, header="mx_dot directed vectors (model/gen_vectors.py directed_set)",
               comments=True)

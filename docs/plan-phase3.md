@@ -111,20 +111,20 @@ unchanged), `../docs/design.md` H1 section (milestone 3). Read both contracts be
 and `--set mx8 --random 20000`, `--set fp32add --random 50000`, `--set tile --jobs 300`. Readers
 `read_vec8(path)`, `read_add(path)`, `read_tvec(path) -> list[Job]`.
 
-- [ ] Directed MXFP8 set, per format: every Review Focus case; every code against code 0x38/0x3C (= 1.0); NaN
+- [x] Directed MXFP8 set, per format: every Review Focus case; every code against code 0x38/0x3C (= 1.0); NaN
   element at index 0 and index 31; for E5M2 every Inf combination; S = 0 by cancellation; max |S| both signs;
   normal-range ties (both directions, and sticky-only); subnormal ties; overflow by one ulp; scales from the
   phase-1 boundary list.
-- [ ] Random MXFP8: as for MXFP4 (uniform, sparse, cancellation-heavy, scale mix), plus 10% blocks made by
+- [x] Random MXFP8: as for MXFP4 (uniform, sparse, cancellation-heavy, scale mix), plus 10% blocks made by
   `quantize_block` from Gaussian data with an outlier (realistic MX data).
-- [ ] fp32_add directed set: ±0 combinations, subnormal + subnormal → normal, cancellation, exponent gaps 0–30 and
+- [x] fp32_add directed set: ±0 combinations, subnormal + subnormal → normal, cancellation, exponent gaps 0–30 and
   > 25, ties, overflow to Inf, Inf − Inf, NaN payloads.
-- [ ] Tile jobs: KB ∈ {1, 2, 3, 7, 32, random 1–64}. They include jobs whose C needs the K order, −0 blocks, a NaN
+- [x] Tile jobs: KB ∈ {1, 2, 3, 7, 32, random 1–64}. They include jobs whose C needs the K order, −0 blocks, a NaN
   block mid-K, Inf then −Inf across k, and a reused operand (the same A for 4 jobs).
-- [ ] Tests: `test_mx4_vectors_unchanged` (regenerating gives byte-identical `vectors/directed.vec` and
+- [x] Tests: `test_mx4_vectors_unchanged` (regenerating gives byte-identical `vectors/directed.vec` and
   `random_s1.vec`); format round-trips; determinism; 1 000 random lines of each new file re-checked against the
   model.
-- [ ] Verify: `make test`; `make vectors` leaves `git status` clean; commit `h1p3: MXFP8, fp32 add and tile vectors`.
+- [x] Verify: `make test`; `make vectors` leaves `git status` clean; commit `h1p3: MXFP8, fp32 add and tile vectors`.
 
 ### Task 13: `mx_dot8` RTL (E4M3 and E5M2)
 
