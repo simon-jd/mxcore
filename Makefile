@@ -32,7 +32,7 @@ mutants:
 	bash tools/gen_mutants.sh
 
 mutation:
-	bash tools/mutation.sh $(ARCH)
+	bash tools/mutation.sh $(if $(NOPROPS),--noprops) $(ARCH) $(PATCHES)
 
 regress:
 	bash scripts/regress.sh $(if $(MUTATION),--mutation)

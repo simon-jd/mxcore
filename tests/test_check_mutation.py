@@ -38,6 +38,23 @@ def test_missing_row(tmp_path):
     assert run(tmp_path, SUMMARY, md).returncode == 1
 
 
+def test_compares_only_own_arch_section(tmp_path):
+    """mutation.md records ARCH=1 and ARCH=0 tables with the same mutant names; each summary is checked against
+    the section for its own ARCH and noprops setting."""
+    rows = "\n".join(SUMMARY.splitlines()[1:]) + "\n"
+    other = rows.replace("test_directed", "test_elsewhere")
+    md = f"## Result: 1/1 caught (ARCH=1)\n\n{rows}\n## Result: 1/1 caught (ARCH=0)\n\n{other}"
+    assert run(tmp_path, SUMMARY, md).returncode == 0
+    assert run(tmp_path, SUMMARY.replace("ARCH=1", "ARCH=0"), md).returncode == 1
+    md2 = f"## Result: 1/1 caught (ARCH=0)\n\n{rows}\n## Result: 1/1 caught (ARCH=1)\n\n{other}"
+    assert run(tmp_path, SUMMARY, md2).returncode == 1
+    md3 = md + "\n## Black-box check (ARCH=1, noprops)\n\n" + other
+    assert run(tmp_path, SUMMARY, md3).returncode == 0
+    assert run(tmp_path, SUMMARY.replace("noprops=0", "noprops=1"), md3).returncode == 1  # rows differ there
+    assert run(tmp_path, SUMMARY.replace("noprops=0", "noprops=1").replace("test_directed", "test_elsewhere"),
+               md3).returncode == 0
+
+
 def test_baseline_must_be_clean(tmp_path):
     bad = SUMMARY.replace("clean (expected)", "BASELINE FAILS")
     assert run(tmp_path, bad, bad).returncode == 1
