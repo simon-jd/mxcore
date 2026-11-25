@@ -135,10 +135,10 @@ switch in the existing Makefile, which keeps the mx_dot defaults), `Makefile` ta
 buffer, reset dropping in-flight results) copies the ARCH=1 front end of `mx_dot` into the new file; `mx_dot.sv`
 itself is not edited.
 
-- [ ] Tests first (vectors only): `test_directed`, `test_random_backpressure` (10 000 lines, p = 0.7),
+- [x] Tests first (vectors only): `test_directed`, `test_random_backpressure` (10 000 lines, p = 0.7),
   `test_backpressure_long`, `test_reset_inflight`, the same four as mx_dot, run for FMT = 1 and 2. Expect failures
   before the RTL exists.
-- [ ] Implement:
+- [x] Implement:
   - decode each element to (sign, aligned integer mantissa, exponent) and NaN/Inf/zero flags;
   - 32 products as a 4-bit × 4-bit (E4M3) or 3 × 3 (E5M2) mantissa product, shifted by the exponent sum into a signed
     fixed-point word (42 bits for E4M3, 70 bits for E5M2);
@@ -147,7 +147,7 @@ itself is not edited.
   - a normaliser/rounder with guard and sticky over the full width.
 
   Pipeline it as needed to meet the tile clock (Task 21). Record the depth.
-- [ ] Verify: `make cocotb8 FMT=1` and `FMT=2` pass 4/4 bit-exact; commit `h1p3: mx_dot8 RTL`.
+- [x] Verify: `make cocotb8 FMT=1` and `FMT=2` pass 4/4 bit-exact; commit `h1p3: mx_dot8 RTL`.
 
 ### Task 14: `fp32_add` RTL
 
