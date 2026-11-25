@@ -27,7 +27,7 @@ check_sby() {
 check_orfs() {
   local O="$MXROOT/build/orfs-gcd"
   mkdir -p "$O"
-  docker run --rm -u "$(id -u):$(id -g)" -v "$O:/out" openroad/orfs:latest bash -c '
+  docker run --rm -u "$(id -u):$(id -g)" -v "$O:/out" "$ORFS_IMAGE" bash -c '
     set -e; cd /OpenROAD-flow-scripts/flow
     make DESIGN_CONFIG=./designs/asap7/gcd/config.mk WORK_HOME=/out/work > /out/flow.log 2>&1
     ls /out/work/results/asap7/gcd/base/6_final.gds' > "$O/check.log" 2>&1

@@ -18,7 +18,7 @@ UVM_EX_COMMIT="${UVM_EX_COMMIT:-e2c9b49ab9a99298190dd1fb580bd59e2c0a7dd8}"
 # from Antmicro's GitHub mirror (master = upstream with workarounds reverted).
 UVM_URL="https://github.com/antmicro/uvm-verilator"
 UVM_COMMIT="${UVM_COMMIT:-795b5f263c5d440c26e6d3598b406d44dd23fbd9}"
-ORFS_IMAGE="${ORFS_IMAGE:-openroad/orfs@sha256:232178156fe8d320b2f025fd01c9a43d69e61ae9ff4ee98b45e77d4ffbd1b124}"
+source "$(dirname "$0")/env.sh"   # ORFS_IMAGE (pinned digest)
 
 if [ ! -x "$T/oss-cad-suite/bin/yosys" ]; then
   echo "== OSS CAD Suite $OCS_DATE"
@@ -46,6 +46,5 @@ git -C "$T/uvm" checkout -q "$UVM_COMMIT"
 if [ "${SKIP_ORFS:-0}" != 1 ]; then
   echo "== ORFS image $ORFS_IMAGE"
   docker pull "$ORFS_IMAGE"
-  docker tag "$ORFS_IMAGE" openroad/orfs:latest 2>/dev/null || true
 fi
 echo "setup-tools: done"
