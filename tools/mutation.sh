@@ -19,7 +19,7 @@ TASKS=("prove_a$ARCH" "bmc_a$ARCH")
 OUT="$ROOT/build/mut_a$ARCH"; [ "$NOPROPS" = 1 ] && OUT="${OUT}_noprops"
 mkdir -p "$OUT"
 SUM="$OUT/summary.md"
-HEAD_SHA=$(git -C "$ROOT" rev-parse --short HEAD)
+HEAD_SHA=$(git -C "$ROOT" rev-parse --short=12 HEAD)
 { echo "commit $HEAD_SHA, ARCH=$ARCH, noprops=$NOPROPS"
   echo "| mutant | result | cocotb failures | UVM failures | formal failures |"
   echo "|---|---|---|---|---|"; } > "$SUM"
@@ -30,7 +30,7 @@ fi
 run_one() {  # name, patch-or-empty
   local name=$1 patch=$2 S="$OUT/$1"
   rm -rf "$S"; mkdir -p "$S"
-  git -C "$ROOT" archive HEAD | tar -x -C "$S"
+  git -C "$ROOT" archive "$HEAD_SHA" | tar -x -C "$S"   # fixed at start: later commits do not leak in
   ln -s "$ROOT/.tools" "$S/.tools"
   ln -s "$ROOT/.venv" "$S/.venv"
   if [ -n "$patch" ] && ! (cd "$S" && git apply "$patch") > "$S/patch.log" 2>&1; then
