@@ -1,0 +1,13 @@
+Mutant p3_tile_transpose [FMT 0,1,2]: PE (i, j) reads B slot i instead of j (C transposed)
+
+--- a/rtl/mx_tile.sv
++++ b/rtl/mx_tile.sv
+@@ -73,7 +73,7 @@
+         .in_first (r_first),
+         .in_last  (r_last),
+         .a_blk    (r_a[i*BW +: BW]),
+-        .b_blk    (r_b[j*BW +: BW]),
++        .b_blk    (r_b[i*BW +: BW]),  // MUTANT
+         .res_valid(pe_v[4*i+j]),
+         .res_ready(out_take),
+         .res      (out_c[(4*i+j)*32 +: 32]));

@@ -1,0 +1,13 @@
+Mutant p3_pe_acc_neg0 [FMT 0,1,2]: accumulator starts from the first block result instead of +0 (a -0 result survives)
+
+--- a/rtl/mx_pe.sv
++++ b/rtl/mx_pe.sv
+@@ -68,7 +68,7 @@
+ `ifdef MX_FORMAL_STUB_PE
+   assign sum = (h_first ? 32'h0000_0000 : acc) ^ d;   // formal stub of the FP32 adder
+ `else
+-  fp32_add u_add (.x(h_first ? 32'h0000_0000 : acc), .y(d), .z(sum));
++  fp32_add u_add (.x(h_first ? 32'h8000_0000 : acc), .y(d), .z(sum));
+ `endif
+ 
+   assign d_ready   = !h_last || !res_v || res_ready;

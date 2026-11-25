@@ -1,0 +1,16 @@
+Mutant p3_e5m2_opp_inf [FMT 2]: Inf products of both signs give +Inf instead of NaN
+
+--- a/rtl/mx_dot8.sv
++++ b/rtl/mx_dot8.sv
+@@ -114,9 +114,9 @@
+     for (int w = 16; w >= 1; w = w / 2)
+       for (int i = 0; i < w; i++) t[i] = t[2*i] + t[2*i+1];
+     r.s     = t[0];
+-    r.nan   = nan || (inf_p && inf_n);
++    r.nan   = nan;  // MUTANT
+     r.inf   = inf_p || inf_n;
+-    r.isign = inf_n;
++    r.isign = inf_n && !inf_p;  // MUTANT
+     return r;
+   endfunction
+ 

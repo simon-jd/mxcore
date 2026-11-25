@@ -1,0 +1,13 @@
+Mutant p3_axi_c_data_moves [FMT 0,1,2]: m_axis_c TDATA shows the next word while TREADY is low
+
+--- a/rtl/mx_tile_axi.sv
++++ b/rtl/mx_tile_axi.sv
+@@ -94,7 +94,7 @@
+ 
+   assign t_out_ready     = !c_v || job_sent;
+   assign m_axis_c_tvalid = c_v;
+-  assign m_axis_c_tdata  = c_buf[beat*32 +: 32];
++  assign m_axis_c_tdata  = c_buf[(beat + 4'(!m_axis_c_tready))*32 +: 32];  // MUTANT
+   assign m_axis_c_tlast  = (beat == 4'd15);
+   assign out_pending     = (pend != 11'd0);
+ 

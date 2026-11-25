@@ -1,0 +1,13 @@
+Mutant p3_add_tie_away [FMT 0,1,2]: fp32_add rounds ties away from zero
+
+--- a/rtl/fp32_add.sv
++++ b/rtl/fp32_add.sv
+@@ -61,7 +61,7 @@
+       guard  = sum[lsb-1];
+       sticky = |(sum & ((28'd1 << (lsb - 1)) - 28'd1));
+     end
+-    up   = guard & (sticky | kept[0]);
++    up   = guard;  // MUTANT
+     ef   = (be >= 1) ? be - 1 : 0;              // normal: the hidden bit at 23 adds one to the field
+     bits = (32'(ef) << 23) + 32'(kept[23:0]) + 32'(up);
+ 

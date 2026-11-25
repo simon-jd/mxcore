@@ -1,0 +1,13 @@
+Mutant p3_axi_kb_unlatched [FMT 0,1,2]: KMINUS1 not latched per job (a write mid-job reframes the job)
+
+--- a/rtl/mx_tile_axi.sv
++++ b/rtl/mx_tile_axi.sv
+@@ -69,7 +69,7 @@
+   logic         t_in_ready, t_out_valid, t_out_ready;
+   logic [511:0] t_out_c;
+   logic [9:0]   step, kb_q;
+-  wire  [9:0]   kb_m1 = (step == 10'd0) ? kminus1 : kb_q;
++  wire  [9:0]   kb_m1 = kminus1;  // MUTANT
+   wire          last  = (step == kb_m1);
+   wire          take  = enable && t_in_ready && s_axis_a_tvalid && s_axis_b_tvalid;
+ 

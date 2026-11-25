@@ -1,0 +1,13 @@
+Mutant p3_e5m2_inf_zero [FMT 2]: E5M2 Inf times 0 gives Inf instead of NaN
+
+--- a/rtl/mx_dot8.sv
++++ b/rtl/mx_dot8.sv
+@@ -105,7 +105,7 @@
+       x    = dec(a[8*i +: 8]);
+       y    = dec(b[8*i +: 8]);
+       t[i] = prod(x, y);
+-      nan  = nan || x.nan || y.nan || (x.inf && y.zero) || (y.inf && x.zero);
++      nan  = nan || x.nan || y.nan;  // MUTANT
+       if (x.inf || y.inf) begin
+         if (x.sign ^ y.sign) inf_n = 1'b1;
+         else                 inf_p = 1'b1;

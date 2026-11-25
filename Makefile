@@ -70,5 +70,11 @@ mutants:
 mutation:
 	bash tools/mutation.sh $(if $(NOPROPS),--noprops) $(ARCH) $(PATCHES)
 
+mutants-p3:
+	bash tools/gen_mutants_p3.sh $(OUTDIR)
+
+mutation-p3:
+	bash tools/mutation_p3.sh $(FMT) $(PATCHES)
+
 regress:
 	bash scripts/regress.sh $(if $(MUTATION),--mutation)

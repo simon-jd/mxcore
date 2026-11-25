@@ -1,0 +1,12 @@
+Mutant p3_add_ftz [FMT 0,1,2]: fp32_add flushes subnormal results to zero
+
+--- a/rtl/fp32_add.sv
++++ b/rtl/fp32_add.sv
+@@ -64,6 +64,7 @@
+     up   = guard & (sticky | kept[0]);
+     ef   = (be >= 1) ? be - 1 : 0;              // normal: the hidden bit at 23 adds one to the field
+     bits = (32'(ef) << 23) + 32'(kept[23:0]) + 32'(up);
++    if (bits[30:23] == 8'd0) bits = 32'd0;  // MUTANT
+ 
+     if (x_nan || y_nan || (x_inf && y_inf && (x[31] != y[31]))) z = 32'h7FC0_0000;
+     else if (x_inf)                                               z = x;

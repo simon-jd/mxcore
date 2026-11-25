@@ -65,3 +65,60 @@ def test_mutation_results_match_head():
         assert re.search(rf"## Result: (\d+)/\1 caught \(ARCH={arch}\)", text), f"no full result for ARCH={arch}"
     for p in PATCHES:
         assert f"| {p.stem} |" in text, f"{p.stem} missing from mutation.md"
+
+
+# ---- phase 3 (mutants/p3_*.patch: mx_dot8, fp32_add, mx_pe, mx_tile, mx_csr, mx_tile_axi) ----
+P3_PATCHES = sorted((ROOT / "mutants").glob("p3_*.patch"))
+FMT_TAG = re.compile(r"^Mutant (\S+) \[FMT ([0-2](?:,[0-2])*)\]: .+")
+P3_PATHS = ["rtl/mx_dot8.sv", "rtl/fp32_add.sv", "rtl/mx_pe.sv", "rtl/mx_tile.sv", "rtl/mx_csr.sv",
+            "rtl/mx_tile_axi.sv", "rtl/mx_dot8_props.sv", "rtl/mx_tile_axi_props.sv", "mutants/",
+            "tools/mutation_p3.sh", "tools/mut_classify_p3.py"]
+
+
+def p3_fmts(p: Path) -> list:
+    m = FMT_TAG.match(p.read_text().splitlines()[0])
+    assert m, f"{p.name}: first line must be 'Mutant <name> [FMT <list>]: <description>'"
+    assert m.group(1) == p.stem
+    return m.group(2).split(",")
+
+
+def test_p3_there_are_patches():
+    assert len(P3_PATCHES) >= 10
+
+
+@pytest.mark.parametrize("p", P3_PATCHES, ids=lambda p: p.stem)
+def test_p3_patch_applies_and_declares_fmt(p):
+    p3_fmts(p)
+    r = git("apply", "--check", str(p), check=False)
+    assert r.returncode == 0, r.stderr
+
+
+def test_p3_every_fmt_has_mutants():
+    for f in "012":
+        assert sum(f in p3_fmts(p) for p in P3_PATCHES) >= 8, f
+
+
+def test_gen_mutants_p3_reproduces_patches(tmp_path):
+    out = tmp_path / "mutants"
+    subprocess.run(["bash", str(ROOT / "tools/gen_mutants_p3.sh"), str(out)], check=True, capture_output=True)
+    gen = sorted(out.glob("p3_*.patch"))
+    assert [p.name for p in gen] == [p.name for p in P3_PATCHES]
+    for g, p in zip(gen, P3_PATCHES):
+        assert g.read_text() == p.read_text(), p.name
+
+
+def test_p3_mutation_results_match_head():
+    """The phase-3 section names its commit; the phase-3 RTL, props and patches must be unchanged since then, and
+    every mutant has a row and an explained result for each FMT it targets."""
+    text = (ROOT / "docs/results/mutation.md").read_text()
+    m = re.search(r"Phase-3 results produced at commit `([0-9a-f]{7,40})`", text)
+    assert m, "mutation.md must say 'Phase-3 results produced at commit `<sha>`'"
+    r = git("diff", "--quiet", m.group(1), "HEAD", "--", *P3_PATHS, check=False)
+    assert r.returncode == 0, f"phase-3 mutation results are stale: {P3_PATHS} changed since {m.group(1)}"
+    sec = text[m.start():]
+    for f in "012":
+        n = sum(f in p3_fmts(p) for p in P3_PATCHES)
+        assert re.search(rf"### FMT={f}: (\d+)/{n} caught", sec), f"no FMT={f} result over {n} mutants"
+        for p in P3_PATCHES:
+            if f in p3_fmts(p):
+                assert re.search(rf"\| {p.stem} \| {f} \| (caught|missed)", sec), f"{p.stem} FMT={f} missing"

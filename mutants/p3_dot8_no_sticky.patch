@@ -1,0 +1,13 @@
+Mutant p3_dot8_no_sticky [FMT 1,2]: sticky bit dropped when the result is normal (ties-to-even on inexact halves)
+
+--- a/rtl/mx_dot8.sv
++++ b/rtl/mx_dot8.sv
+@@ -147,7 +147,7 @@
+       guard  = (lsb - 1 < SW) ? mag[lsb-1] : 1'b0;
+       sticky = |(mag & ((SW'(1) << (lsb - 1)) - SW'(1)));
+     end
+-    up = guard & (sticky | kept[0]);
++    up = guard & (((be < 1) && sticky) | kept[0]);  // MUTANT
+     eb = (be >= 1) ? be - 1 : 0;              // normal: kept has its hidden bit at 23, which adds one to the field
+     // a carry out of the significand moves into the exponent field (smallest normal, next binade, or Inf at 255)
+     bits = (32'(eb) << 23) + 32'(kept[23:0]) + 32'(up);
