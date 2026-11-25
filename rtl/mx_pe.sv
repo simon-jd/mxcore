@@ -29,6 +29,13 @@ module mx_pe #(
   logic        d_valid, d_ready;
   logic [31:0] d;
 
+`ifdef MX_FORMAL_STUB_PE
+  // Formal only (formal/mx_tile.sby): same handshake and latency, data reduced to a tag (formal/mx_dot_stub.sv).
+  mx_dot_stub #(.EW(EW)) u_dot (
+    .clk, .rst_n, .in_valid, .in_ready,
+    .a_elems(a_blk[EW-1:0]), .a_scale(a_blk[EW+7:EW]), .b_elems(b_blk[EW-1:0]), .b_scale(b_blk[EW+7:EW]),
+    .out_valid(d_valid), .out_ready(d_ready), .out_fp32(d));
+`else
   if (FMT == 0) begin : g_fp4
     mx_dot #(.ARCH(1)) u_dot (
       .clk, .rst_n, .in_valid, .in_ready,
@@ -40,6 +47,7 @@ module mx_pe #(
       .a_elems(a_blk[EW-1:0]), .a_scale(a_blk[EW+7:EW]), .b_elems(b_blk[EW-1:0]), .b_scale(b_blk[EW+7:EW]),
       .out_valid(d_valid), .out_ready(d_ready), .out_fp32(d));
   end
+`endif
 
   // tag FIFO
   logic [3:0] f_first, f_last;       // one bit per slot
@@ -57,7 +65,11 @@ module mx_pe #(
   logic [31:0] acc;
   logic [31:0] sum;
 
+`ifdef MX_FORMAL_STUB_PE
+  assign sum = (h_first ? 32'h0000_0000 : acc) ^ d;   // formal stub of the FP32 adder
+`else
   fp32_add u_add (.x(h_first ? 32'h0000_0000 : acc), .y(d), .z(sum));
+`endif
 
   assign d_ready   = !h_last || !res_v || res_ready;
   assign res_valid = res_v && rst_n;

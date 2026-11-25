@@ -1,0 +1,41 @@
+# Formal checks for mx_tile_axi (rtl/mx_tile_axi_props.sv: mx_csr_props + mx_tile_axi_props). Run:
+#   scripts/formal.sh p3   or   sby -f formal/mx_tile.sby <task>
+# tile_prove_fN: k-induction of the protocol properties with the PE arithmetic stubbed (MX_FORMAL_STUB_PE,
+#                formal/mx_dot_stub.sv) and p_results_le_jobs left out (MXT_INDUCTIVE_ONLY: not inductive)
+# tile_bmc_f0:   BMC of every property, p_results_le_jobs included, with the real MXFP4 PEs (16 mx_dot + fp32_add)
+# tile_cover_f0: reachability (every register read/written, SLVERR, C stall, a full job, two jobs), stubbed PEs
+[tasks]
+tile_prove_f0 prove
+tile_prove_f1 prove
+tile_bmc_f0   bmc
+tile_cover_f0 cover
+
+[options]
+prove: mode prove
+prove: depth 4
+bmc: mode bmc
+bmc: depth 12
+cover: mode cover
+cover: depth 48
+
+[engines]
+smtbmc yices
+
+[script]
+plugin -i slang
+tile_prove_f0: read_slang --formal -D MX_FORMAL_STUB_PE -D MXT_INDUCTIVE_ONLY -G FMT=0 --top mx_tile_axi mx_dot_stub.sv mx_pe.sv mx_tile.sv mx_csr.sv mx_tile_axi.sv mx_tile_axi_props.sv
+tile_prove_f1: read_slang --formal -D MX_FORMAL_STUB_PE -D MXT_INDUCTIVE_ONLY -G FMT=1 --top mx_tile_axi mx_dot_stub.sv mx_pe.sv mx_tile.sv mx_csr.sv mx_tile_axi.sv mx_tile_axi_props.sv
+tile_bmc_f0: read_slang --formal -G FMT=0 --top mx_tile_axi mx_dot.sv mx_dot8.sv fp32_add.sv mx_pe.sv mx_tile.sv mx_csr.sv mx_tile_axi.sv mx_tile_axi_props.sv
+tile_cover_f0: read_slang --formal -D MX_FORMAL_STUB_PE -G FMT=0 --top mx_tile_axi mx_dot_stub.sv mx_pe.sv mx_tile.sv mx_csr.sv mx_tile_axi.sv mx_tile_axi_props.sv
+prep -top mx_tile_axi
+
+[files]
+mx_dot_stub.sv
+../rtl/mx_dot.sv
+../rtl/mx_dot8.sv
+../rtl/fp32_add.sv
+../rtl/mx_pe.sv
+../rtl/mx_tile.sv
+../rtl/mx_csr.sv
+../rtl/mx_tile_axi.sv
+../rtl/mx_tile_axi_props.sv

@@ -259,7 +259,7 @@ agent; master and slave roles), `uvm/tile/axil_pkg.sv` (agent, `reg2axil_adapter
 **Files:** Create `rtl/mx_tile_axi_props.sv` (bound), `rtl/mx_dot8_props.sv` (the mx_dot properties restated for
 mx_dot8), `formal/mx_tile.sby`, `docs/results/formal_p3.md`.
 
-- [ ] Properties:
+- [x] Properties:
   - AXI4-Stream master `m_axis_c`: `p_axis_c_stable` (TVALID && !TREADY ⇒ TVALID, TDATA, TLAST held next cycle);
     TLAST exactly every 16th beat.
   - Input streams: no TREADY without ENABLE; both TREADY equal (join).
@@ -268,11 +268,11 @@ mx_dot8), `formal/mx_tile.sby`, `docs/results/formal_p3.md`.
   - Tile: results ≤ jobs started since reset; no `out_valid` in or just after reset; JOBS increments only on a
     16th C beat.
   - mx_dot8: `p_out_stable`, `p_no_spurious_out`, `p_reset_clears`.
-- [ ] Formal on `mx_tile_axi` with a define `MX_FORMAL_STUB_PE`, which replaces each PE's arithmetic by a small
+- [x] Formal on `mx_tile_axi` with a define `MX_FORMAL_STUB_PE`, which replaces each PE's arithmetic by a small
   stub with the same handshake and a counter tag, because 16 multiplier trees are out of reach for k-induction.
   Prove the protocol properties by k-induction. BMC with the real PEs at small depth for FMT 0. Cover each
   register access and a full job. Simulation binds the same properties with the real PEs (Tasks 15–17).
-- [ ] Verify: `scripts/formal.sh` runs the new tasks; all PASS; commit `h1p3: SVA and formal for mx_tile_axi and
+- [x] Verify: `scripts/formal.sh` runs the new tasks; all PASS; commit `h1p3: SVA and formal for mx_tile_axi and
   mx_dot8`.
 
 ### Task 20: Seeded bugs for the new parts

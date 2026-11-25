@@ -18,7 +18,7 @@ COCOTB_TEST_MODULES = test_mx_dot
 OUTDIR = $(ROOT)/build/cocotb/arch$(ARCH)
 EXTRA_ARGS += -GARCH=$(ARCH)
 else ifeq ($(TOP),mx_dot8)
-VERILOG_SOURCES = $(ROOT)/rtl/mx_dot8.sv
+VERILOG_SOURCES = $(ROOT)/rtl/mx_dot8.sv $(ROOT)/rtl/mx_dot8_props.sv
 COCOTB_TEST_MODULES = test_mx_dot8
 OUTDIR = $(ROOT)/build/cocotb/dot8_f$(FMT)
 EXTRA_ARGS += -GFMT=$(FMT)
@@ -27,14 +27,15 @@ VERILOG_SOURCES = $(ROOT)/rtl/fp32_add.sv
 COCOTB_TEST_MODULES = test_fp32_add
 OUTDIR = $(ROOT)/build/cocotb/fp32_add
 else ifeq ($(TOP),mx_tile)
-VERILOG_SOURCES = $(ROOT)/rtl/mx_dot.sv $(ROOT)/rtl/mx_dot_props.sv $(ROOT)/rtl/mx_dot8.sv $(ROOT)/rtl/fp32_add.sv \
-                  $(ROOT)/rtl/mx_pe.sv $(ROOT)/rtl/mx_tile.sv
+VERILOG_SOURCES = $(ROOT)/rtl/mx_dot.sv $(ROOT)/rtl/mx_dot_props.sv $(ROOT)/rtl/mx_dot8.sv $(ROOT)/rtl/mx_dot8_props.sv \
+                  $(ROOT)/rtl/fp32_add.sv $(ROOT)/rtl/mx_pe.sv $(ROOT)/rtl/mx_tile.sv
 COCOTB_TEST_MODULES = test_mx_tile
 OUTDIR = $(ROOT)/build/cocotb/tile_f$(FMT)
 EXTRA_ARGS += -GFMT=$(FMT)
 else ifeq ($(TOP),mx_tile_axi)
-VERILOG_SOURCES = $(ROOT)/rtl/mx_dot.sv $(ROOT)/rtl/mx_dot_props.sv $(ROOT)/rtl/mx_dot8.sv $(ROOT)/rtl/fp32_add.sv \
-                  $(ROOT)/rtl/mx_pe.sv $(ROOT)/rtl/mx_tile.sv $(ROOT)/rtl/mx_csr.sv $(ROOT)/rtl/mx_tile_axi.sv
+VERILOG_SOURCES = $(ROOT)/rtl/mx_dot.sv $(ROOT)/rtl/mx_dot_props.sv $(ROOT)/rtl/mx_dot8.sv $(ROOT)/rtl/mx_dot8_props.sv \
+                  $(ROOT)/rtl/fp32_add.sv $(ROOT)/rtl/mx_pe.sv $(ROOT)/rtl/mx_tile.sv $(ROOT)/rtl/mx_csr.sv \
+                  $(ROOT)/rtl/mx_tile_axi.sv $(ROOT)/rtl/mx_tile_axi_props.sv
 COCOTB_TEST_MODULES = test_mx_tile_axi
 OUTDIR = $(ROOT)/build/cocotb/axi_f$(FMT)
 EXTRA_ARGS += -GFMT=$(FMT)

@@ -1,0 +1,37 @@
+# Formal checks for mx_dot8 (rtl/mx_dot8_props.sv). Run: scripts/formal.sh (all tasks) or
+#   sby -f formal/mx_dot8.sby <task>
+# prove_fN: k-induction of p_out_stable, p_no_spurious_out, p_reset_clears_* (+ helper invariants)
+# bmc_fN:   all properties including p_bounded_latency
+# cover_fN: reachability of the cover properties
+[tasks]
+prove_f1 f1 prove
+bmc_f1   f1 bmc
+cover_f1 f1 cover
+prove_f2 f2 prove
+bmc_f2   f2 bmc
+cover_f2 f2 cover
+
+[options]
+prove: mode prove
+prove: depth 4
+bmc: mode bmc
+bmc: depth 6
+cover: mode cover
+cover: depth 12
+
+[engines]
+smtbmc yices
+
+[script]
+plugin -i slang
+prove_f1: read_slang --formal -D MXP_SAFETY_ONLY -G FMT=1 --top mx_dot8 mx_dot8.sv mx_dot8_props.sv
+prove_f2: read_slang --formal -D MXP_SAFETY_ONLY -G FMT=2 --top mx_dot8 mx_dot8.sv mx_dot8_props.sv
+bmc_f1: read_slang --formal -G FMT=1 --top mx_dot8 mx_dot8.sv mx_dot8_props.sv
+cover_f1: read_slang --formal -G FMT=1 --top mx_dot8 mx_dot8.sv mx_dot8_props.sv
+bmc_f2: read_slang --formal -G FMT=2 --top mx_dot8 mx_dot8.sv mx_dot8_props.sv
+cover_f2: read_slang --formal -G FMT=2 --top mx_dot8 mx_dot8.sv mx_dot8_props.sv
+prep -top mx_dot8
+
+[files]
+../rtl/mx_dot8.sv
+../rtl/mx_dot8_props.sv

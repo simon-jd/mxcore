@@ -11,8 +11,8 @@ shift $(( $# < 3 ? $# : 3 ))
 OUT="$MXROOT/build/uvm/tile_f$FMT"
 mkdir -p "$OUT"
 cd "$MXROOT"
-RTL=(rtl/mx_dot.sv rtl/mx_dot_props.sv rtl/mx_dot8.sv rtl/fp32_add.sv rtl/mx_pe.sv rtl/mx_tile.sv rtl/mx_csr.sv
-     rtl/mx_tile_axi.sv)
+RTL=(rtl/mx_dot.sv rtl/mx_dot_props.sv rtl/mx_dot8.sv rtl/mx_dot8_props.sv rtl/fp32_add.sv rtl/mx_pe.sv rtl/mx_tile.sv
+     rtl/mx_csr.sv rtl/mx_tile_axi.sv rtl/mx_tile_axi_props.sv)
 TB=(uvm/tile/p3cov_pkg.sv uvm/tile/p3cov_bind.sv uvm/tile/axis_if.sv uvm/tile/axil_if.sv uvm/tile/axis_pkg.sv uvm/tile/axil_pkg.sv uvm/tile/mx_tile_pkg.sv
     uvm/tile/mx_tile_tests_pkg.sv uvm/tile/tb_tile.sv)
 STAMP="$OUT/obj_dir/Vtb_tile"
