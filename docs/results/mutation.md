@@ -75,6 +75,38 @@ in a clean clone, and `tools/check_mutation.py` checks that every fresh row stil
 
 m4 and m8 are not run for ARCH=0: the lines they change are only used in the ARCH=1 data path and skid buffer.
 
+## Black-box check (ARCH=1, noprops)
+
+The protocol mutants again, with `rtl/mx_dot_props.sv` left out of the cocotb and UVM simulations
+(`make mutation NOPROPS=1 ARCH=1 PATCHES=…`). This shows that the black-box checkers (scoreboard, stall and reset
+monitors) catch them without the bound assertions. The formal column is unchanged, because formal always uses the
+properties. Produced at commit `2f0cac3ad425`, where the RTL and the test benches are identical to `13ae81011a23`.
+The summary listed m6 and m8 twice with identical rows; each is shown once here.
+
+| mutant | result | cocotb failures | UVM failures | formal failures |
+|---|---|---|---|---|
+| baseline | clean (expected) | none | none | none |
+| m5_stall_update | caught | test_random_backpressure | random_test backpressure_test reset_inflight_test | prove_a1 |
+| m6_reset_survivor | caught | test_reset_inflight | reset_inflight_test | prove_a1 bmc_a1 |
+| m8_skid_overrun | caught | test_random_backpressure test_backpressure_long | random_test backpressure_test reset_inflight_test | prove_a1 |
+
+## Black-box check (ARCH=0, noprops)
+
+The same check for ARCH=0, with the mutants that touch the ARCH=0 front end. Commit `2f0cac3ad425`.
+
+| mutant | result | cocotb failures | UVM failures | formal failures |
+|---|---|---|---|---|
+| baseline | clean (expected) | none | none | none |
+| m5_stall_update | caught | test_random_backpressure | random_test backpressure_test reset_inflight_test | prove_a0 |
+| m6_reset_survivor | caught | test_reset_inflight | reset_inflight_test | prove_a0 bmc_a0 |
+| m9_a0_short_block | caught | test_directed test_random_backpressure | directed_test random_test backpressure_test reset_inflight_test | prove_a0 bmc_a0 |
+| m10_a0_f_overwrite | caught | none | random_test backpressure_test | none |
+| m11_a0_early_ready | caught | test_directed test_random_backpressure test_backpressure_long test_reset_inflight | directed_test random_test backpressure_test reset_inflight_test | prove_a0 bmc_a0 |
+| m12_a0_acc_no_clear | caught | test_directed test_random_backpressure test_reset_inflight | directed_test random_test backpressure_test reset_inflight_test | none |
+
+Without the assertions, m9 is no longer caught by `test_backpressure_long` and `test_reset_inflight`. The bound
+helper assertions had fired there. The scoreboard tests still catch it.
+
 ## Notes
 
 - Formal checks only protocol properties, by design. The data path is verified bit-exact against the reference
