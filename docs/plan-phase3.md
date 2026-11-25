@@ -185,7 +185,7 @@ itself is not edited.
 
 **Interfaces:** contract §5 (ports, register map, framing, SOFT_RESET).
 
-- [ ] Tests first:
+- [x] Tests first:
   - `test_csr_reset_values`: every register after reset.
   - `test_csr_rw_and_strobes`: KMINUS1 byte strobes; RO writes ignored; W1C on ERR.
   - `test_csr_unmapped_slverr`.
@@ -196,10 +196,10 @@ itself is not edited.
   - `test_kminus1_latched`: a KMINUS1 write during a job takes effect at the next job.
   - `test_tlast_error`: early and late TLAST on A, then on B; ERR bits; framing by KB.
   - `test_soft_reset_midjob`: no C beats for the dropped job; KMINUS1 kept; ENABLE cleared.
-- [ ] Implement: stream join (both TREADY = `en && tile.in_ready && a.tvalid && b.tvalid`), k-step counter with
+- [x] Implement: stream join (both TREADY = `en && tile.in_ready && a.tvalid && b.tvalid`), k-step counter with
   KB latched at job start, TLAST checks, result serializer (512 → 16 × 32), CSR on AXI4-Lite with independent
   AW/W acceptance, one outstanding transaction per channel.
-- [ ] Verify: `make cocotb-axi FMT=0|1|2` pass; commit `h1p3: mx_tile_axi with AXI4-Stream and AXI4-Lite CSR`.
+- [x] Verify: `make cocotb-axi FMT=0|1|2` pass; commit `h1p3: mx_tile_axi with AXI4-Stream and AXI4-Lite CSR`.
 
 ### Task 17: UVM environment for the tile, with a UVM register model
 
