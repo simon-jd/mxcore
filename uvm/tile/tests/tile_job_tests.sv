@@ -112,10 +112,13 @@ class tile_err_test extends tile_base_test;
     cfg.p_gap = 20; cfg.c_p_ready = 80;
   endfunction
 
+  // ERR's fields are volatile (hardware sets them), and mirror(UVM_CHECK) skips volatile fields, so the read value
+  // is compared here explicitly (mutant p3_csr_err_w1s showed the mirror check was vacuous).
   task check_err(bit [1:0] exp);
-    uvm_status_e st;
+    uvm_reg_data_t v;
+    reg_read(env.regs.err, v);
+    if (v[1:0] !== exp) `uvm_error("ERR", $sformatf("ERR read %02b, expected %02b", v[1:0], exp))
     void'(env.regs.err.predict(exp));
-    env.regs.err.mirror(st, UVM_CHECK);
   endtask
 
   task one(tile_job j, int a_at, int b_at, bit [1:0] clear);

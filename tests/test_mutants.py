@@ -72,7 +72,7 @@ P3_PATCHES = sorted((ROOT / "mutants").glob("p3_*.patch"))
 FMT_TAG = re.compile(r"^Mutant (\S+) \[FMT ([0-2](?:,[0-2])*)\]: .+")
 P3_PATHS = ["rtl/mx_dot8.sv", "rtl/fp32_add.sv", "rtl/mx_pe.sv", "rtl/mx_tile.sv", "rtl/mx_csr.sv",
             "rtl/mx_tile_axi.sv", "rtl/mx_dot8_props.sv", "rtl/mx_tile_axi_props.sv", "mutants/",
-            "tools/mutation_p3.sh", "tools/mut_classify_p3.py"]
+            "tools/mutation_p3.sh", "tools/mut_classify_p3.py", "uvm/tile/"]
 
 
 def p3_fmts(p: Path) -> list:
