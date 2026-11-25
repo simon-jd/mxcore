@@ -73,3 +73,37 @@ Property `cover` statements in `rtl/mx_dot_props.sv` (also reached in formal cov
     per byte.
   - With a single 10-bit field, the strobe checks in `csr_access_test` (strobe 0010, then 0001) failed against a
     correct DUT. The DUT read back 0x1FF, then 0x100.
+
+## Phase 3: MXFP8 datapath, tile and AXI
+
+Mechanism: probe modules bound into the RTL (`uvm/tile/p3cov_bind.sv`, observe only) and the UVM `tile_cov`
+component count named bins in `p3cov_pkg`; every `uvm/tile` test prints them as `[P3COV] <bin> <n>`.
+`tools/coverage_report_tile.py` adds them up over the 8 tests of each FMT and writes
+`docs/results/coverage_p3.md`; it exits 1 if a required bin is empty for a format it applies to.
+Directed FP8 corner blocks come from `vectors/tile_f<FMT>_corner.tvec` (`tile_corner_test`).
+
+Required bins (FMT 0 = MXFP4 tile, 1 = E4M3, 2 = E5M2):
+
+| group | bins | formats |
+|---|---|---|
+| FP8 block result (mx_dot8) | normal, FP32 subnormal, +0, -0, finite overflow to Inf | 1, 2 |
+| FP8 specials | scale 0xFF NaN, NaN element; Inf element, Inf x 0, +Inf and -Inf together | 1, 2; Inf ones 2 only |
+| FP8 rounding | tie up (to even), tie down, guard+sticky, sticky only | 1, 2 |
+| FP8 range | S = +/-32*IMAX^2, E4M3 0x7E (448) element, FP8 subnormal element | 1, 2; 0x7E 1 only |
+| accumulation (mx_pe) | -0 block in, cancel to +0, subnormal partial sum, finite overflow to Inf, NaN after step 0 | all |
+| tile | KB = 1, KB >= 32, back-to-back jobs, k-step taken while C drains | all |
+| AXI-Stream | A first, B first, same cycle; C stall >= 3 and >= 50 cycles; TLAST early/late on A and on B | all |
+| control | ENABLE cleared and set mid-job, KMINUS1 written while BUSY | all |
+| reset | aresetn and SOFT_RESET, each with 0, 1, >= 2 jobs in flight | all |
+| CSR | read and write (OKAY) of each of the 7 registers, SLVERR read and write | all |
+
+Exclusions:
+- Inf elements in E4M3 and in FMT 0: neither format has an Inf encoding.
+- Mixed formats in one tile: FMT is a build parameter (contracts/mx_tile.md).
+- KB > 1024: KMINUS1 is 10 bits; KB = 1024 is reachable but the bins stop at ">= 32".
+- More than one outstanding AXI-Lite transaction: the slave accepts one at a time by contract; the driver
+  never issues more.
+- FP8 rounding bins for FMT 0: the MXFP4 tile uses the phase-1/2 `mx_dot`, whose rounding and special-value
+  coverage is in `docs/results/coverage.md`.
+- Ties at the subnormal boundary are not a separate bin: the rounding path is the same `lsb` computation, and
+  the model-vs-RTL vectors check every result bit.

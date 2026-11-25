@@ -165,17 +165,37 @@ package mx_tile_pkg;
       cg_job = new(); cg_stall = new(); cg_csr = new(); cg_reset = new(); cg_skew = new();
     endfunction
     function void write_csr(axil_item it);
+      string names[7] = '{"ID", "CONFIG", "CTRL", "KMINUS1", "STATUS", "JOBS", "ERR"};
       addr = it.addr[7:2]; wr = it.write; resp = it.resp;
       cg_csr.sample();
+      if (resp == 3) return;  // aborted by reset: no response
+      if (addr < 7 && resp == 0) p3cov_pkg::hit({it.write ? "csr.wr." : "csr.rd.", names[addr]});
+      if (addr >= 7 && resp == 2) begin
+        if (it.write) p3cov_pkg::hit("csr.slverr_wr"); else p3cov_pkg::hit("csr.slverr_rd");
+      end
     endfunction
-    function void write_stall(int n); stall = n; cg_stall.sample(); endfunction
+    function void write_stall(int n);
+      stall = n; cg_stall.sample();
+      if (n >= 3) p3cov_pkg::hit("axi.c_stall_ge_3");
+      if (n >= 50) p3cov_pkg::hit("axi.c_stall_ge_50");
+    endfunction
     function void sample_job(int k, bit [1:0] e); kb = k; err = e; cg_job.sample(); endfunction
-    function void sample_reset(int kind, int n); rkind = kind; inflight = n; cg_reset.sample(); endfunction
+    function void sample_reset(int kind, int n);
+      string k = "aresetn", f = "ge2";  // (Verilator pads string ?: results to equal length: use if/else)
+      rkind = kind; inflight = n; cg_reset.sample();
+      if (kind != 0) k = "soft";
+      if (n == 0) f = "0"; else if (n == 1) f = "1";
+      p3cov_pkg::hit({"reset.", k, ".inflight_", f});
+    endfunction
     function void sample_skew(int wa, int wb);
       skew = (wa == 0 && wb == 0) ? 0 : (wa != 0) ? ((wa < 4) ? 1 : 2) : ((wb < 4) ? 3 : 4);
       cg_skew.sample();
+      if (skew == 0) p3cov_pkg::hit("axi.a_b_same_cycle");
+      else if (skew <= 2) p3cov_pkg::hit("axi.a_first");
+      else p3cov_pkg::hit("axi.b_first");
     endfunction
     function void report_phase(uvm_phase phase);
+      foreach (p3cov_pkg::hits[b]) $display("[P3COV] %s %0d", b, p3cov_pkg::hits[b]);
       `uvm_info("COV", $sformatf("job %.1f%% stall %.1f%% csr %.1f%% reset %.1f%% skew %.1f%%",
                                  cg_job.get_coverage(), cg_stall.get_coverage(), cg_csr.get_coverage(),
                                  cg_reset.get_coverage(), cg_skew.get_coverage()), UVM_NONE)

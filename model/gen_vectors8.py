@@ -427,6 +427,18 @@ def directed_tile(fmt):
     return jobs
 
 
+def corner_tile(fmt):
+    """The directed block-pair set of the format (gen_vectors.directed_set for FMT 0, directed8 otherwise) packed
+    four pairs per KB=1 job on the diagonal: PE(i,i) computes pair 4n+i exactly; the off-diagonal PEs compute the
+    cross pairs. Lets the tile bench (and its coverage) see every directed block case."""
+    from model.gen_vectors import directed_set
+    rows = directed_set() if fmt == 0 else directed8(fmt)
+    pairs = [((tuple(r.a), r.sa), (tuple(r.b), r.sb)) for r in rows]
+    pairs += [pairs[-1]] * (-len(pairs) % 4)
+    return [make_job(fmt, "corner", [[pairs[n + i][0]] for i in range(4)], [[pairs[n + i][1]] for i in range(4)])
+            for n in range(0, len(pairs), 4)]
+
+
 def random_tile(fmt, seed, n):
     rng = random.Random(seed * 1000 + 50 + fmt)
     jobs = []
@@ -517,6 +529,9 @@ def generate(out: Path, which: str, seed: int, n_random: int, n_jobs: int) -> No
         for fmt in (0, 1, 2):
             d = directed_tile(fmt)
             write_tvec(out / f"tile_f{fmt}_directed.tvec", fmt, d, header=f"mx_tile FMT={fmt} directed jobs ({src})")
+            cr = corner_tile(fmt)
+            write_tvec(out / f"tile_f{fmt}_corner.tvec", fmt, cr,
+                       header=f"mx_tile FMT={fmt} corner jobs: directed block pairs, 4 per KB=1 job ({src})")
             r = random_tile(fmt, seed, n_jobs)
             write_tvec(out / f"tile_f{fmt}_random_s{seed}.tvec", fmt, r,
                        header=f"mx_tile FMT={fmt} random: --set tile --seed {seed} --jobs {n_jobs} ({src})")

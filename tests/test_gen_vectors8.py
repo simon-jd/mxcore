@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VEC = ROOT / "vectors"
 NEW_VEC8 = ["e4m3_directed.vec", "e4m3_random_s1.vec", "e5m2_directed.vec", "e5m2_random_s1.vec"]
 NEW_ADD = ["fp32_add_directed.vec", "fp32_add_random_s1.vec"]
-NEW_TILE = [f"tile_f{f}_{k}.tvec" for f in (0, 1, 2) for k in ("directed", "random_s1")]
+NEW_TILE = [f"tile_f{f}_{k}.tvec" for f in (0, 1, 2) for k in ("directed", "random_s1", "corner")]
 
 
 def test_mx4_vectors_unchanged(tmp_path):
@@ -112,6 +112,20 @@ def test_committed_files_recheck(name):
         assert len(jobs) >= 12
         for j in rng.sample(jobs, min(25, len(jobs))):
             assert tuple(tileref.tile_ref(fmt, j.a, j.b)) == j.c
+
+
+@pytest.mark.parametrize("fmt", [0, 1, 2])
+def test_corner_diagonal_is_block_vectors(fmt):
+    """PE(i,i) of corner job n computes block pair 4n+i of the committed block-vector file; KB=1 folds from +0, so
+    the expected word is the block result with -0 turned into +0."""
+    blocks = gen_vectors.read_vec(VEC / "directed.vec") if fmt == 0 else g8.read_vec8(VEC / f"{g8.NAME[fmt]}_directed.vec")
+    jobs = g8.read_tvec(VEC / f"tile_f{fmt}_corner.tvec")
+    assert len(jobs) == (len(blocks) + 3) // 4
+    for n, j in enumerate(jobs):
+        assert j.kb == 1
+        for i in range(4):
+            e = blocks[min(4 * n + i, len(blocks) - 1)][4]
+            assert j.c[5 * i] == (0 if e == 0x80000000 else e), (fmt, n, i)
 
 
 def test_vector_budget():

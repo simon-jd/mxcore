@@ -18,13 +18,40 @@ class tile_random_test extends tile_base_test;
   endfunction
   virtual task body();
     tile_job h1[$], h2[$];
+    bit done;
     load_jobs();
     // first half: A slower than B; second half: B slower than A
     foreach (jobs[i]) if (i < jobs.size() / 2) h1.push_back(jobs[i]); else h2.push_back(jobs[i]);
-    run_jobs(h1);
-    cfg.a_gap_max = 2; cfg.b_gap_max = 6;
-    run_jobs(h2);
+    fork
+      begin
+        run_jobs(h1);
+        cfg.a_gap_max = 2; cfg.b_gap_max = 6;
+        run_jobs(h2);
+        done = 1;
+      end
+      // ENABLE dropped for a while at random points (inputs pause, results keep draining), always restored
+      while (!done) begin
+        clk_n($urandom_range(600, 150));
+        if (!done) begin
+          reg_write(env.regs.ctrl, 0);
+          clk_n($urandom_range(40, 3));
+          reg_write(env.regs.ctrl, 1);
+        end
+      end
+    join
   endtask
+endclass
+
+// Directed FP8/FP4 corner blocks (model/gen_vectors8.py corner_tile): KB=1 jobs with 4 corner blocks on the
+// diagonal, run back to back with the C side mostly ready.
+class tile_corner_test extends tile_base_test;
+  `uvm_component_utils(tile_corner_test)
+  function new(string name, uvm_component parent); super.new(name, parent); endfunction
+  virtual function void configure();
+    cfg.tvec = $sformatf("vectors/tile_f%0d_corner.tvec", FMT);
+    cfg.p_gap = 5; cfg.a_gap_max = 1; cfg.b_gap_max = 1; cfg.c_p_ready = 85;
+  endfunction
+  virtual task body(); load_jobs(); run_jobs(jobs); endtask
 endclass
 
 class tile_backpressure_test extends tile_base_test;
@@ -42,7 +69,7 @@ endclass
 // remaining beats, and the following jobs must come out right.
 class tile_reset_test extends tile_base_test;
   `uvm_component_utils(tile_reset_test)
-  int unsigned n_resets = 12;
+  int unsigned n_resets = 24;
   function new(string name, uvm_component parent); super.new(name, parent); endfunction
   virtual function void configure();
     cfg.njobs = 150;
@@ -58,9 +85,11 @@ class tile_reset_test extends tile_base_test;
     fork
       begin run_jobs(jobs); done = 1; end
       for (int n = 0; n < n_resets && !done; n++) begin
-        int unsigned w = $urandom_range(2500, 100);
+        int unsigned w = $urandom_range(1200, 100);
         for (int c = 0; c < w && !done; c++) clk_n(1);
-        if (!done) one_reset($urandom_range(1));
+        // every third reset waits (bounded) for two or more jobs in flight; kinds alternate so both get them
+        if (n % 3 == 0) for (int c = 0; c < 3000 && !done && env.sb.exp.size() < 2; c++) clk_n(1);
+        if (!done) one_reset(n % 2);
       end
     join
     drain();

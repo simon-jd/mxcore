@@ -235,7 +235,7 @@ agent; master and slave roles), `uvm/tile/axil_pkg.sv` (agent, `reg2axil_adapter
 **Files:** Modify `docs/coverage_plan.md` (new section "Phase 3"); create `tools/coverage_report_tile.py` (or extend
 `tools/coverage_report.py`); create `docs/results/coverage_p3.md`.
 
-- [ ] Bins, each with a reason:
+- [x] Bins, each with a reason:
   - **FP8 data** (per format):
     - result class {NaN from scale, NaN from element, NaN from Inf·0, NaN from ±Inf, ±Inf from an Inf element,
       ±Inf from overflow, normal, subnormal, +0};
@@ -249,9 +249,9 @@ agent; master and slave roles), `uvm/tile/axil_pkg.sv` (agent, `reg2axil_adapter
   - **AXI:** A before B, B before A, simultaneous; C stall ≥ 3 and ≥ 50 cycles; TLAST early/late on A/B; ENABLE
     toggled mid-job; SOFT_RESET with 0, 1 and ≥ 2 jobs in flight; KMINUS1 written while BUSY; every CSR read and
     written; SLVERR.
-- [ ] Exclusions with reasons: Inf in E4M3 (no encoding); Inf element in FMT 0 (none); mixed formats (out of scope
+- [x] Exclusions with reasons: Inf in E4M3 (no encoding); Inf element in FMT 0 (none); mixed formats (out of scope
   by the contract); KB > 1024 (field width); AXI-Lite with multiple outstanding transactions (the slave accepts one).
-- [ ] Report from the UVM runs: every bin hit per FMT, or the gap explained. Commit `h1p3: coverage plan and
+- [x] Report from the UVM runs: every bin hit per FMT, or the gap explained. Commit `h1p3: coverage plan and
   results`.
 
 ### Task 19: SVA and formal for the new parts

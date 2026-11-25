@@ -51,7 +51,7 @@ uvm-all:
 	set -e; for t in $(UVM_TESTS); do bash scripts/run-uvm.sh $$t $(ARCH) $(SEED); done
 
 TILE_TESTS := csr_hw_reset_test csr_access_test tile_directed_test tile_random_test tile_backpressure_test \
-	tile_reset_test tile_err_test
+	tile_reset_test tile_err_test tile_corner_test
 uvm-tile:
 	bash scripts/run-uvm-tile.sh $(TEST) $(FMT) $(SEED)
 

@@ -35,6 +35,11 @@ class csr_access_test extends tile_base_test;
     d = 'h0000_0155; raw(1, 'h0C, d, resp, 4'b0010); mirror_chk(env.regs.kminus1);   // -> 0x1FF
     d = 'h0000_0000; raw(1, 'h0C, d, resp, 4'b0001); mirror_chk(env.regs.kminus1);   // -> 0x100
     d = 'hFFFF_FFFF; raw(1, 'h0C, d, resp, 4'b1100); mirror_chk(env.regs.kminus1);   // unchanged
+    // JOBS is RO (bit bash skips it as volatile): a write answers OKAY and leaves the count alone
+    d = 'hFFFF_FFFF; raw(1, 'h14, d, resp);
+    if (resp != OKAY) `uvm_error("CSR", $sformatf("write JOBS: resp %0d, expected OKAY", resp))
+    raw(0, 'h14, d, resp);
+    if (resp != OKAY || d != 0) `uvm_error("CSR", $sformatf("JOBS after write: resp %0d data %08h", resp, d))
     // unmapped addresses answer SLVERR on both channels
     foreach (um[i]) begin
       bit [7:0] a = um[i];
