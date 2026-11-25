@@ -73,7 +73,7 @@ unchanged), `../docs/design.md` H1 section (milestone 3). Read both contracts be
 - `tileref.block_dot(fmt, a, sa, b, sb) -> int` (FMT 0 → `mxref.mx_dot_bits`, else `mx_dot8_bits`)
 - `tileref.tile_ref(fmt, A, B) -> list[int]`, where A[i][k] and B[j][k] are `(codes, scale)` → 16 words (row-major)
 
-- [ ] Tests first. `test_frozen.py`: `rtl/mx_dot.sv`'s module header has exactly the parameter and ports of
+- [x] Tests first. `test_frozen.py`: `rtl/mx_dot.sv`'s module header has exactly the parameter and ports of
   `../contracts/mx_dot.md` (parsed from both); `git diff --quiet <phase-2 tag commit 9a2f18f> -- rtl/mx_dot.sv
   rtl/mx_dot_props.sv`.
   `test_mx8ref.py`:
@@ -97,8 +97,8 @@ unchanged), `../docs/design.md` H1 section (milestone 3). Read both contracts be
   - `test_tile_order_matters`: three block results where (d0+d1)+d2 ≠ d0+(d1+d2) in binary32; tile_ref uses the K
     order.
   - `test_tile_fmt0_matches_mx_dot`: KB = 1 tile with FMT 0 equals `mx_dot_bits` per PE.
-- [ ] Implement with `fractions.Fraction`, no floats in the model (`ml_dtypes`/numpy only in tests).
-- [ ] Verify: `make test` passes; commit `h1p3: reference model for MXFP8, fp32 add and tile`.
+- [x] Implement with `fractions.Fraction`, no floats in the model (`ml_dtypes`/numpy only in tests).
+- [x] Verify: `make test` passes; commit `h1p3: reference model for MXFP8, fp32 add and tile`.
 
 ### Task 12: Vectors for MXFP8, fp32_add and the tile
 
