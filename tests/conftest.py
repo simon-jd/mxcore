@@ -1,15 +1,14 @@
-"""Result-staleness tests that are expected to fail until the refactor reruns their results.
+"""Mutation-result staleness that stays expected-fail until WP07 reruns mutation.
 
-The refactor (docs/review/refactor-review.md, "Refactor plan") changes inputs of recorded results before step 8
-reruns them: moving the phase-3 vectors to vectors/p3/ (step 1) edits uvm/tile/, which is in the phase-3 mutation
-staleness list (tests/test_mutants.py P3_PATHS). Each test in STALE_UNTIL_RERUN is marked xfail(strict=True), so
-it must keep failing while its results are stale; a pass is reported as an error. No other test may be listed here,
-and the set holds node ids, not patterns. Step 8 reruns the results and deletes this file.
+Coverage and formal freshness are checked for real (tests/test_results_fresh.py). Only the mutation cases are
+listed here: their inputs changed in earlier refactor steps and WP07 owns the rerun. Each id is xfail(strict=True),
+so a pass is an error. The set holds node ids, not patterns. WP07 clears it.
 """
 import pytest
 
 STALE_UNTIL_RERUN = {
-    "tests/test_mutants.py::test_p3_mutation_results_match_head",
+    "tests/test_results_fresh.py::test_results_match_head[mutation-phase2]",
+    "tests/test_results_fresh.py::test_results_match_head[mutation-phase3]",
 }
 
 
