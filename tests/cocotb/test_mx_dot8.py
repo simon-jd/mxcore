@@ -1,5 +1,5 @@
 """cocotb tests for rtl/mx_dot8.sv (FMT 1 = E4M3, 2 = E5M2). Expected values come only from the vector files
-(model/gen_vectors8.py). Same handshake checks as mx_dot (the Bench of test_mx_dot.py)."""
+(model/vecio.py). Same handshake checks as mx_dot (Bench in test_mx_dot.py)."""
 import os
 import random
 import sys
@@ -7,10 +7,8 @@ from pathlib import Path
 
 import cocotb
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from model.vecio import NAME, read_vec8  # noqa: E402
+from common import NAME, ROOT, read_vec8  # noqa: E402
 from test_mx_dot import Bench  # noqa: E402  (the class only; its tests are not collected here)
 
 FMT = int(os.environ.get("FMT", "1"))
@@ -67,10 +65,8 @@ async def test_reset_inflight(dut):
     first, last = v[100:103], v[200:202]
     tb = Bench(dut)
     await tb.start()
-    i = 0
-    while i < 3:
-        if await tb.cycle(first[i], 0):
-            i += 1
+    for txn in first:
+        await tb.accept(txn, 0)
     assert len(tb.pending) == 3
     await tb.reset(2)
     await tb.send_all(last)
