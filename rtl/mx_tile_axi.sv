@@ -8,8 +8,12 @@
 // serializer register takes the tile result when it is empty or sending its last beat, so results stream back to back.
 // Status: BUSY = a job has taken k-steps but not its last; OUT_PENDING = a job's last k-step was taken but its 16th
 // beat not yet sent; JOBS counts 16th beats.
-// SOFT_RESET (CTRL[1]) resets the datapath (tile, framing, serializer, STATUS, JOBS) for one cycle and clears ENABLE
-// and ERR; KMINUS1 is kept. aresetn resets everything.
+// SOFT_RESET (CTRL[1]) is a one-cycle datapath pulse. It drops a job in progress and a tile result not yet presented
+// on m_axis_c. A C packet already presented is kept through its 16 beats and TLAST: TVALID is not withdrawn without
+// a handshake, and a beat may transfer during the pulse. BUSY clears. pend is reseeded with c_v && !job_sent, so
+// OUT_PENDING stays 1 until that packet's TLAST (0 when the pulse itself is the 16th beat). JOBS clears and does not
+// count a 16th beat in the pulse. Only aresetn drops a stalled TVALID. KMINUS1 is kept; ENABLE and ERR clear in
+// mx_csr. aresetn resets everything.
 module mx_tile_axi #(
   parameter  int FMT = 0,                        // 0: MXFP4, 1: E4M3, 2: E5M2
   localparam int EW  = (FMT == 0) ? 128 : 256,
@@ -89,22 +93,30 @@ module mx_tile_axi #(
   logic [3:0]   beat;
   logic [511:0] c_buf;
   logic [10:0]  pend;                   // jobs between last k-step and 16th beat (tile depth is far below 2^11)
-  wire          beat_hs  = c_v && m_axis_c_tready;
+  // aresetn, not the datapath reset: SOFT_RESET must not withdraw TVALID or take a beat the master has dropped.
+  wire          beat_hs  = c_v && aresetn && m_axis_c_tready;
   wire          job_sent = beat_hs && (beat == 4'd15);
 
   assign t_out_ready     = !c_v || job_sent;
-  assign m_axis_c_tvalid = c_v;
+  assign m_axis_c_tvalid = c_v && aresetn;
   assign m_axis_c_tdata  = c_buf[beat*32 +: 32];
   assign m_axis_c_tlast  = (beat == 4'd15);
   assign out_pending     = (pend != 11'd0);
 
   always_ff @(posedge aclk) begin
-    if (!rst_n) begin
+    if (!aresetn) begin
       step <= '0;
       c_v  <= 1'b0;
       beat <= '0;
       jobs <= '0;
       pend <= '0;
+    end else if (soft_reset) begin
+      // Presented packet stays. A 16th beat in this cycle completes it and is not counted in JOBS.
+      step <= '0;
+      jobs <= '0;
+      pend <= {10'b0, c_v && !job_sent};
+      if (beat_hs) beat <= beat + 4'd1;   // wraps to 0 after the 16th
+      if (job_sent) c_v <= 1'b0;
     end else begin
       if (take) begin
         if (step == 10'd0) kb_q <= kminus1;

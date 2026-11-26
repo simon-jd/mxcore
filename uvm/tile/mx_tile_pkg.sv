@@ -104,9 +104,29 @@ package mx_tile_pkg;
       jobs_since_reset = 0;
     endfunction
 
+    // After SOFT_RESET the monitor has already published a beat that transferred in the pulse (negedge inside
+    // the pulse, before the write returns). presented is m_axis_c TVALID after the edge that ends the pulse.
+    function void keep_presented(bit presented);
+      jobs_since_reset = 0;
+      if (presented) begin
+        if (exp.size() == 0)
+          `uvm_error("SB", "SOFT_RESET left a C packet the scoreboard does not expect")
+        else begin
+          dropped_jobs += exp.size() - 1;
+          exp = exp[0:0];
+        end
+      end else begin
+        if (beat != 0)
+          `uvm_error("SB", $sformatf("SOFT_RESET cut a presented C packet at beat %0d", beat))
+        dropped_jobs += exp.size();
+        exp.delete();
+        beat = 0;
+      end
+    endfunction
+
     function void write(axis_item it);
       tile_job j;
-      if (ctl.in_reset) return;
+      if (ctl.hard_reset) return;
       if (exp.size() == 0) begin `uvm_error("SB", $sformatf("unexpected C beat %08h", it.data[31:0])) return; end
       j = exp[0];
       if (it.data[31:0] !== j.c[beat])
@@ -367,6 +387,7 @@ package mx_tile_pkg;
 
     task hw_reset(int cycles = 5);
       env.ctl.in_reset = 1;
+      env.ctl.hard_reset = 1;
       env.ctl.epoch++;
       env.sb.flush();
       env.lvif.aresetn = 1'b0;
@@ -374,17 +395,22 @@ package mx_tile_pkg;
       env.lvif.aresetn = 1'b1;
       env.regs.reset();
       clk_n(2);
+      env.ctl.hard_reset = 0;
       env.ctl.in_reset = 0;
     endtask
 
     task soft_reset();
+      bit presented;
       env.ctl.in_reset = 1;
       env.ctl.epoch++;
-      env.sb.flush();
+      // hard_reset stays 0: the hold check and the scoreboard stay on. The pulse-cycle beat, if TREADY is high,
+      // is published at the negedge inside the pulse, before reg_write returns (#1 after the ending edge).
       reg_write(env.regs.ctrl, 2, 0, 0);
+      presented = env.c_ag.vif.tvalid === 1'b1;
+      env.sb.keep_presented(presented);
       void'(env.regs.err.predict(0));
       void'(env.regs.jobs.predict(0));
-      void'(env.regs.status.predict(0));
+      void'(env.regs.status.predict(presented ? 32'h2 : 32'h0));
       clk_n(3);
       env.ctl.in_reset = 0;
     endtask

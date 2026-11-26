@@ -2,7 +2,7 @@
 // section 5.
 // AW and W are accepted independently (each has a one-entry holding register); the write is performed and BRESP
 // returned once both are held; one outstanding transaction per channel. Responses: OKAY, or SLVERR for an unmapped
-// address (word address > 0x18). Writes to RO registers are ignored (OKAY). WSTRB is honoured per byte.
+// address (byte address above 0x18). Writes to RO registers are ignored (OKAY). WSTRB is honoured per byte.
 //
 //  0x00 ID      RO  0x4D585431          0x10 STATUS  RO  [0] BUSY, [1] OUT_PENDING (inputs from the datapath)
 //  0x04 CONFIG  RO  FMT | 4<<4 | 4<<8   0x14 JOBS    RO  jobs whose 16th C beat has been sent (input)
@@ -47,25 +47,29 @@ module mx_csr #(parameter int FMT = 0) (
     return word <= 6'd6;
   endfunction
 
-  logic        aw_h, w_h;
+  logic        aw_h, w_h, bvalid_q, rvalid_q;
   logic [7:0]  aw_a;
   logic [31:0] w_d;
   logic [3:0]  w_s;
   logic [1:0]  err;
 
-  assign awready = !aw_h && !bvalid;
-  assign wready  = !w_h && !bvalid;
-  assign arready = !rvalid;
+  // BVALID/RVALID are low the whole time aresetn is low, including before the resetting edge (AXI4-Lite).
+  // The holding flops stay so a response accepted before reset is not forgotten by the ready equations.
+  assign bvalid  = bvalid_q && rst_n;
+  assign rvalid  = rvalid_q && rst_n;
+  assign awready = !aw_h && !bvalid_q;
+  assign wready  = !w_h && !bvalid_q;
+  assign arready = !rvalid_q;
 
-  wire do_wr = aw_h && w_h && !bvalid;
+  wire do_wr = aw_h && w_h && !bvalid_q;
   wire [5:0] wa = aw_a[7:2];
 
   always_ff @(posedge clk) begin
     if (!rst_n) begin
       aw_h       <= 1'b0;
       w_h        <= 1'b0;
-      bvalid     <= 1'b0;
-      rvalid     <= 1'b0;
+      bvalid_q   <= 1'b0;
+      rvalid_q   <= 1'b0;
       enable     <= 1'b0;
       soft_reset <= 1'b0;
       kminus1    <= '0;
@@ -81,13 +85,13 @@ module mx_csr #(parameter int FMT = 0) (
         w_d <= wdata;
         w_s <= wstrb;
       end
-      if (bvalid && bready) bvalid <= 1'b0;
+      if (bvalid && bready) bvalid_q <= 1'b0;
 
       // write
       if (do_wr) begin
         aw_h   <= 1'b0;
         w_h    <= 1'b0;
-        bvalid <= 1'b1;
+        bvalid_q <= 1'b1;
         bresp  <= mapped(aw_a[7:2]) ? OKAY : SLVERR;
         if (w_s[0]) begin
           if (wa == 6'd2) begin
@@ -108,9 +112,9 @@ module mx_csr #(parameter int FMT = 0) (
       end
 
       // read
-      if (rvalid && rready) rvalid <= 1'b0;
+      if (rvalid && rready) rvalid_q <= 1'b0;
       if (arvalid && arready) begin
-        rvalid <= 1'b1;
+        rvalid_q <= 1'b1;
         rresp  <= mapped(araddr[7:2]) ? OKAY : SLVERR;
         unique case (araddr[7:2])
           6'd0:    rdata <= 32'h4D58_5431;

@@ -7,13 +7,14 @@ package axis_pkg;
 
   typedef logic [1055:0] axis_data_t;
 
-  // Shared bench state. epoch is bumped by the reset thread before a reset takes effect; master drivers drop items
-  // from an older epoch, so a job hit by a reset is withdrawn as a whole. in_reset marks the reset window (the C
-  // monitor then allows TVALID to fall while stalled).
+  // Shared bench state. epoch is bumped before a reset takes effect; master drivers drop items from an older
+  // epoch, so the upstream abandons a cut job. in_reset pauses the job thread for both resets. hard_reset is
+  // aresetn only: the C monitor may see a stalled TVALID fall only then. SOFT_RESET is not a hard reset.
   class axis_ctl extends uvm_object;
     `uvm_object_utils(axis_ctl)
     int unsigned epoch;
     bit          in_reset;
+    bit          hard_reset;
     function new(string name = "axis_ctl"); super.new(name); endfunction
   endclass
 
@@ -106,7 +107,8 @@ package axis_pkg;
   endclass
 
   // Publishes every accepted beat. In the slave role it also checks that TDATA/TLAST hold while TVALID && !TREADY
-  // and that TVALID does not fall before the beat is taken (except in a reset window), and publishes stall lengths.
+  // and that TVALID does not fall before the beat is taken. Only hard_reset (aresetn) is exempt: SOFT_RESET must
+  // keep a stalled C beat. Stall lengths are published too.
   class axis_monitor extends uvm_monitor;
     `uvm_component_utils(axis_monitor)
     virtual axis_if vif;
@@ -129,7 +131,7 @@ package axis_pkg;
       forever begin
         @(negedge vif.clk);
         if (vif.tvalid === 1'b1) begin
-          if (check_hold && held && (vif.tdata !== hd || vif.tlast !== hl) && !ctl.in_reset)
+          if (check_hold && held && (vif.tdata !== hd || vif.tlast !== hl) && !ctl.hard_reset)
             `uvm_error("AXIS", $sformatf("%s: beat changed while stalled", get_full_name()))
           if (vif.tready === 1'b1) begin
             it = axis_item::type_id::create("it");
@@ -144,7 +146,7 @@ package axis_pkg;
             stall++;
           end
         end else begin
-          if (check_hold && held && !ctl.in_reset)
+          if (check_hold && held && !ctl.hard_reset)
             `uvm_error("AXIS", $sformatf("%s: TVALID dropped while stalled", get_full_name()))
           held = 0;
           stall = 0;

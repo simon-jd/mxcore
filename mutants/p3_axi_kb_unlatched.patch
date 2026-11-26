@@ -2,7 +2,7 @@ Mutant p3_axi_kb_unlatched [FMT 0,1,2]: KMINUS1 not latched per job (a write mid
 
 --- a/rtl/mx_tile_axi.sv
 +++ b/rtl/mx_tile_axi.sv
-@@ -69,7 +69,7 @@
+@@ -73,7 +73,7 @@
    logic         t_in_ready, t_out_valid, t_out_ready;
    logic [511:0] t_out_c;
    logic [9:0]   step, kb_q;
