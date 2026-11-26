@@ -221,7 +221,7 @@ def test_corner_diagonal_is_block_vectors(fmt):
 # M12: the leading one of |S| sits on the top magnitude bit of the signed sum (bit 40 of 42, bit 68 of 70).
 _TOP_KINDS = {
     1: {"tie_even_down:top", "tie_odd_up:top", "tie_sticky_up:top", "tie_below:top"},
-    2: {"tie_even_down:top", "tie_odd_up:top", "tie_sticky_up:top"},
+    2: {"tie_even_down:top", "tie_odd_up:top", "tie_sticky_up:top", "tie_below:top"},
 }
 _TOP_LEAD = {1: 40, 2: 68}
 
@@ -251,6 +251,15 @@ def test_top_bit_rounding_rows(fmt):
         v = abs(S) * Fraction(2) ** (sa + sb - 254 - 2 * m8.UNIT[fmt])
         assert m8.mx_dot8_bits(fmt, a, sa, b, sb) == exp
         assert _fp32_normal_mag(exp) != v, kind
+        # Direction from the exact sum, not from the model: round-down kinds sit in (v-ulp, v),
+        # round-up kinds in (v, v+ulp). ulp is one unit at the FP32 place of a top-bit sum.
+        got = _fp32_normal_mag(exp)
+        ulp = Fraction(2) ** (_TOP_LEAD[fmt] - 23 + sa + sb - 254 - 2 * m8.UNIT[fmt])
+        if base in ("tie_even_down:top", "tie_below:top"):
+            assert v - ulp < got < v, kind
+        else:
+            assert base in ("tie_odd_up:top", "tie_sticky_up:top"), base
+            assert v < got < v + ulp, kind
         found[base].append(kind)
     missing = [k for k, kinds in found.items() if set(kinds) != {k, k + "n"}]
     assert not missing, missing
