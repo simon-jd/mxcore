@@ -1,7 +1,9 @@
 # Formal checks for mx_dot (rtl/mx_dot_props.sv). Run: scripts/formal.sh (all tasks) or
 #   sby -f formal/mx_dot.sby <task>
 # prove_aN: k-induction of p_out_stable, p_no_spurious_out, p_reset_clears_* (+ helper invariants)
-# bmc_aN:   all properties including p_bounded_latency, BMC to depth LAT+4
+# bmc_aN:   all properties including p_bounded_latency, BMC to depth latency+capacity+4
+#           (9 for ARCH=1, 14 for ARCH=0) so a later acceptance is inside the window.
+#           c_later_acc lives in formal/mx_dot_later.sv (mx_dot_props.sv is frozen).
 # cover_aN: reachability of the cover properties
 [tasks]
 prove_a1 arch1 prove
@@ -16,10 +18,10 @@ prove: mode prove
 prove: depth 6
 bmc: mode bmc
 arch1:
-bmc: depth 6
+bmc: depth 9
 --
 arch0:
-bmc: depth 10
+bmc: depth 14
 cover: depth 24
 --
 arch1:
@@ -34,10 +36,11 @@ smtbmc yices
 plugin -i slang
 prove_a1: read_slang --formal -D MXP_SAFETY_ONLY -G ARCH=1 --top mx_dot mx_dot.sv mx_dot_props.sv
 prove_a0: read_slang --formal -D MXP_SAFETY_ONLY -G ARCH=0 --top mx_dot mx_dot.sv mx_dot_props.sv
-full1: read_slang --formal -G ARCH=1 --top mx_dot mx_dot.sv mx_dot_props.sv
-full0: read_slang --formal -G ARCH=0 --top mx_dot mx_dot.sv mx_dot_props.sv
+full1: read_slang --formal -G ARCH=1 --top mx_dot mx_dot.sv mx_dot_props.sv mx_dot_later.sv
+full0: read_slang --formal -G ARCH=0 --top mx_dot mx_dot.sv mx_dot_props.sv mx_dot_later.sv
 prep -top mx_dot
 
 [files]
 ../rtl/mx_dot.sv
 ../rtl/mx_dot_props.sv
+mx_dot_later.sv

@@ -134,7 +134,7 @@ The phase-3 files live in `vectors/p3/`. `vectors/*.vec` holds only MXFP4 files 
 The single source for latency and throughput. `tools/synth_metrics.py` reads this table for the PPA reports
 (review finding M2), and the tests check it against the design:
 
-- the `mx_dot` and `mx_dot8` rows against the `LAT` of the formally proved `p_bounded_latency` in
+- the `mx_dot` and `mx_dot8` rows against the `LAT` of the BMC-checked `p_bounded_latency` in
   `rtl/mx_dot_props.sv` and `rtl/mx_dot8_props.sv` (`tests/test_synth_metrics.py`);
 - the `mx_tile` and `mx_tile_axi` rows in simulation (`test_latency` in `tests/cocotb/test_mx_tile.py` and
   `tests/cocotb/test_mx_tile_axi.py`).
@@ -163,3 +163,5 @@ takes 16 cycles to leave `m_axis_c`.
   every `vectors/*.vec` at its pinned commit. Refactor review M25.
 - 2026-11-26, section 3: the element is x_i / 2^(scale−127) with the scale code clamp(E+127, 0, 254), not x_i / 2^E
   with the unclamped E. Refactor review M13.
+- 2026-11-26, section 7: `p_bounded_latency` is BMC-checked, not proved by k-induction. The latency and throughput
+  numbers are unchanged. Refactor review I5.
