@@ -1,5 +1,5 @@
 """cocotb tests for rtl/mx_tile_axi.sv (contracts/mx_tile.md section 5: streams, CSR map, framing, SOFT_RESET).
-Expected C values come only from vectors/tile_f<FMT>_*.tvec."""
+Expected C values come only from vectors/p3/tile_f<FMT>_*.tvec."""
 import os
 import random
 import sys

@@ -120,10 +120,12 @@ Parameter `FMT` as for `mx_tile`. Clock `aclk`, reset `aresetn` (synchronous, ac
 
 ## 6. Vector files
 
-- `vectors/e4m3_*.vec`, `vectors/e5m2_*.vec`: `<a: 64 hex> <sa: 2> <b: 64> <sb: 2> <expected: 8>`. Element i is
-  byte i, and element 31 comes first, as in mx_dot.md.
-- `vectors/fp32_add_*.vec`: `<x: 8> <y: 8> <z: 8>`.
-- `vectors/tile_f<FMT>_*.tvec`: per job, the line `j <KB>`, then KB lines
+The phase-3 files live in `vectors/p3/`. `vectors/*.vec` holds only MXFP4 files (`../contracts/mx_dot.md`).
+
+- `vectors/p3/e4m3_*.vec`, `vectors/p3/e5m2_*.vec`: `<a: 64 hex> <sa: 2> <b: 64> <sb: 2> <expected: 8>`. Element i
+  is byte i, and element 31 comes first, as in mx_dot.md.
+- `vectors/p3/fp32_add_*.vec`: `<x: 8> <y: 8> <z: 8>`.
+- `vectors/p3/tile_f<FMT>_*.tvec`: per job, the line `j <KB>`, then KB lines
   `k <a0> <sa0> <a1> <sa1> <a2> <sa2> <a3> <sa3> <b0> <sb0> <b1> <sb1> <b2> <sb2> <b3> <sb3>`, then the line
   `c <C00> <C01> … <C33>` (16 × 8 hex). Element blocks use the per-format width above. `#` starts a comment.
 
@@ -153,3 +155,9 @@ takes 16 cycles to leave `m_axis_c`.
 | mx_tile | FMT=1,2 | 5 | 16 |
 | mx_tile_axi | FMT=0 | 5 | 16 |
 | mx_tile_axi | FMT=1,2 | 6 | 16 |
+
+## Corrections
+
+- 2026-11-25, section 6: the phase-3 vector files moved to `vectors/p3/` (same names). `../contracts/mx_dot.md`
+  ("Vector files (`mxcore/vectors/*.vec`)") defines every `vectors/*.vec` as an MXFP4 file, and the H3 project reads
+  every `vectors/*.vec` at its pinned commit. Refactor review M25.

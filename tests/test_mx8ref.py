@@ -165,6 +165,20 @@ def test_pack8_roundtrip():
     assert m8.pack8([1] + [0] * 31) == 1 and m8.pack8([0] * 31 + [0xAB]) == 0xAB << 248
 
 
+@pytest.mark.parametrize("fmt", [m8.FMT_E2M1, E4, E5])
+def test_encode_keeps_negative_zero(fmt):
+    """-0.0 rounds to -0 (IEEE / OFP8 conversion), like a tiny negative value that underflows; ml_dtypes agrees."""
+    neg0 = 0x8 if fmt == m8.FMT_E2M1 else 0x80
+    assert m8.encode(fmt, -0.0) == m8.encode(fmt, -0.0, saturate=False) == neg0
+    assert m8.encode(fmt, 0.0) == m8.encode(fmt, Fraction(0)) == 0
+    assert m8.encode(fmt, Fraction(-1, 2 ** 40)) == neg0
+    if fmt in DT:
+        assert int(np.array([-0.0]).astype(DT[fmt]).view(np.uint8)[0]) == neg0
+    codes, sc = m8.quantize_block(fmt, [-0.0] + [1.0] * 31)
+    assert codes[0] == neg0 and codes[1:] == [m8.encode(fmt, Fraction(2) ** (127 - sc))] * 31
+    assert m8.quantize_block(fmt, [-0.0] * 32) == ([neg0] * 32, 127)
+
+
 @pytest.mark.parametrize("fmt", FMTS)
 def test_quantize(fmt):
     mxv = {E4: 448, E5: 57344}[fmt]

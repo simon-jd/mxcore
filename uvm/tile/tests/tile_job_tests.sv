@@ -4,7 +4,7 @@ class tile_directed_test extends tile_base_test;
   `uvm_component_utils(tile_directed_test)
   function new(string name, uvm_component parent); super.new(name, parent); endfunction
   virtual function void configure();
-    cfg.tvec = $sformatf("vectors/tile_f%0d_directed.tvec", FMT);
+    cfg.tvec = $sformatf("vectors/p3/tile_f%0d_directed.tvec", FMT);
     cfg.p_gap = 30; cfg.a_gap_max = 3; cfg.b_gap_max = 3; cfg.c_p_ready = 70;
   endfunction
   virtual task body(); load_jobs(); run_jobs(jobs); endtask
@@ -48,7 +48,7 @@ class tile_corner_test extends tile_base_test;
   `uvm_component_utils(tile_corner_test)
   function new(string name, uvm_component parent); super.new(name, parent); endfunction
   virtual function void configure();
-    cfg.tvec = $sformatf("vectors/tile_f%0d_corner.tvec", FMT);
+    cfg.tvec = $sformatf("vectors/p3/tile_f%0d_corner.tvec", FMT);
     cfg.p_gap = 5; cfg.a_gap_max = 1; cfg.b_gap_max = 1; cfg.c_p_ready = 85;
   endfunction
   virtual task body(); load_jobs(); run_jobs(jobs); endtask
@@ -108,7 +108,7 @@ class tile_err_test extends tile_base_test;
   `uvm_component_utils(tile_err_test)
   function new(string name, uvm_component parent); super.new(name, parent); endfunction
   virtual function void configure();
-    cfg.tvec = $sformatf("vectors/tile_f%0d_directed.tvec", FMT);
+    cfg.tvec = $sformatf("vectors/p3/tile_f%0d_directed.tvec", FMT);
     cfg.p_gap = 20; cfg.c_p_ready = 80;
   endfunction
 

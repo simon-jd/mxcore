@@ -7,6 +7,8 @@ from fractions import Fraction
 N_ELEMS = 32
 NAN_BITS = 0x7FC00000
 POS_INF = 0x7F800000
+# E8M0 scale codes at the ends of the range, around 2^0, and NaN (the vector generators sweep these)
+BOUNDARY_SCALES = (0, 1, 126, 127, 128, 253, 254, 0xFF)
 
 _E2M1_MAG = (Fraction(0), Fraction(1, 2), Fraction(1), Fraction(3, 2),
              Fraction(2), Fraction(3), Fraction(4), Fraction(6))
