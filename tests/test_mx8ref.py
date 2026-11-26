@@ -179,31 +179,53 @@ def test_encode_keeps_negative_zero(fmt):
     assert m8.quantize_block(fmt, [-0.0] * 32) == ([neg0] * 32, 127)
 
 
-@pytest.mark.parametrize("fmt", FMTS)
+# Max finite code per format. A power-of-two amax has unclamped element 2^emax, which is not this code:
+# E2M1 encodes 4 as 0x6, E4M3 encodes 256 below 448, E5M2 encodes 32768 below 57344.
+_MAXC = {m8.FMT_E2M1: 0x7, E4: 0x7E, E5: 0x7B}
+# (element, saturate, code) at scale 127: the tie at the top of the grid, the overflow boundary, and past it.
+_BOUNDARY = {
+    m8.FMT_E2M1: [(5, True, 0x6), (7, True, 0x7), (7, False, 0x7), (7.5, False, 0x7)],
+    E4: [(460, True, 0x7E), (464, False, 0x7E), (464, True, 0x7E), (468, False, 0x7F), (468, True, 0x7E)],
+    E5: [(60416, False, 0x7B), (61440, False, 0x7C), (61440, True, 0x7B), (61540, False, 0x7C),
+         (61540, True, 0x7B)],
+}
+
+
+@pytest.mark.parametrize("fmt", [m8.FMT_E2M1, E4, E5])
 def test_quantize(fmt):
-    mxv = {E4: 448, E5: 57344}[fmt]
+    """E2M1, the scale clamp, the max-normal rounding boundary and Inf inputs. The element check compares the
+    decoded value with the input; it does not call encode on that same element."""
+    mxv = m8.decode(fmt, _MAXC[fmt])
     xs = [Fraction(1)] * 31 + [Fraction(10 ** 9)]
     codes, sc = m8.quantize_block(fmt, xs)
-    assert sc == 127 + math.floor(math.log2(10 ** 9)) - {E4: 8, E5: 15}[fmt]
+    assert sc == 127 + math.floor(math.log2(10 ** 9)) - m8.EMAX[fmt]
     assert all(isinstance(m8.decode(fmt, c), Fraction) for c in codes)
-    # all zero -> scale 127, codes 0
     assert m8.quantize_block(fmt, [Fraction(0)] * 32) == ([0] * 32, 127)
-    # NaN input -> scale 0xFF
-    assert m8.quantize_block(fmt, [float("nan")] + [1.0] * 31)[1] == 0xFF
-    # direct element overflow at a fixed scale: saturating vs not
-    assert m8.encode(fmt, Fraction(mxv * 2), saturate=True) == m8.encode(fmt, Fraction(mxv), saturate=True)
-    ns = m8.encode(fmt, Fraction(mxv * 2), saturate=False)
-    assert m8.decode(fmt, ns) == ("nan" if fmt == E4 else "+inf")
-    # quantize -> decode error within half an ulp of the element grid
+    # NaN or ±Inf -> scale 0xFF and zero codes (M13: Inf is specified on the model, not in the contract)
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        assert m8.quantize_block(fmt, [bad] + [1.0] * 31) == ([0] * 32, 0xFF)
+    # clamp: a tiny block cannot use a negative scale, a huge block cannot use a scale above 254
+    assert m8.quantize_block(fmt, [Fraction(1, 2 ** 200)] * 32) == ([0] * 32, 0)
+    assert m8.quantize_block(fmt, [Fraction(2) ** 300] * 32) == ([_MAXC[fmt]] * 32, 254)
+    assert m8.encode(fmt, Fraction(2) ** m8.EMAX[fmt]) != _MAXC[fmt]
+    for value, saturate, code in _BOUNDARY[fmt]:
+        got, gsc = m8.quantize_block(fmt, [Fraction(value)] * 32, saturate)
+        assert gsc == 127 and got == [code] * 32, (fmt, value, saturate, gsc, got[0])
+    assert m8.encode(fmt, mxv * 2, saturate=True) == _MAXC[fmt]
+    if fmt == m8.FMT_E2M1:
+        assert m8.encode(fmt, mxv * 2, saturate=False) == _MAXC[fmt]
+    else:
+        ns = m8.encode(fmt, mxv * 2, saturate=False)
+        assert m8.decode(fmt, ns) == ("nan" if fmt == E4 else "+inf")
     rng = random.Random(5)
     for _ in range(200):
         xs = [Fraction(rng.gauss(0, 1)).limit_denominator(1 << 30) for _ in range(32)]
         codes, sc = m8.quantize_block(fmt, xs)
+        step = Fraction(2) ** (sc - 127)
         for x, c in zip(xs, codes):
-            y = m8.decode(fmt, c) * Fraction(2) ** (sc - 127)
-            xe = x / Fraction(2) ** (sc - 127)
-            assert m8.encode(fmt, xe) == c
-            if abs(xe) > mxv:  # saturated (OCP clamps elements above max normal)
+            xe = x / step
+            if abs(xe) > mxv:
                 assert abs(m8.decode(fmt, c)) == mxv
                 continue
-            assert abs(x - y) <= m8.ulp(fmt, abs(xe)) * Fraction(2) ** (sc - 127) / 2
+            y = m8.decode(fmt, c) * step
+            assert abs(x - y) <= m8.ulp(fmt, abs(xe)) * step / 2
