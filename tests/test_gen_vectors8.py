@@ -3,6 +3,7 @@ MXFP4 vectors."""
 import ast
 import filecmp
 import random
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -197,6 +198,87 @@ def test_corner_diagonal_is_block_vectors(fmt):
         for i in range(4):
             e = blocks[min(4 * n + i, len(blocks) - 1)][4]
             assert j.c[5 * i] == (0 if e == 0x80000000 else e), (fmt, n, i)
+
+
+# M12: the leading one of |S| sits on the top magnitude bit of the signed sum (bit 40 of 42, bit 68 of 70).
+_TOP_KINDS = {
+    1: {"tie_even_down:top", "tie_odd_up:top", "tie_sticky_up:top", "tie_below:top"},
+    2: {"tie_even_down:top", "tie_odd_up:top", "tie_sticky_up:top"},
+}
+_TOP_LEAD = {1: 40, 2: 68}
+
+
+def _fp32_normal_mag(bits):
+    e, man = (bits >> 23) & 0xFF, bits & 0x7FFFFF
+    assert 1 <= e <= 254, hex(bits)
+    return Fraction((1 << 23) | man, 1 << 23) * Fraction(2) ** (e - 127)
+
+
+@pytest.mark.parametrize("fmt", [1, 2])
+def test_top_bit_rounding_rows(fmt):
+    """M12: both signs of an inexact normal-range rounding whose |S| leads in the top bits of the sum."""
+    need = _TOP_KINDS[fmt]
+    found = {k: [] for k in need}
+    for _n, fields, comment in vecio.records(P3 / f"{vecio.NAME[fmt]}_directed.vec"):
+        kind = comment.split()[0] if comment else ""
+        base = kind[:-1] if kind.endswith("n") else kind
+        if base not in need:
+            continue
+        a = m8.unpack8(int(fields[0], 16))
+        sa, b, sb = int(fields[1], 16), m8.unpack8(int(fields[2], 16)), int(fields[3], 16)
+        exp = int(fields[4], 16)
+        S = sum(m8.int_form(fmt, x) * m8.int_form(fmt, y) for x, y in zip(a, b))
+        assert (S < 0) == kind.endswith("n"), kind
+        assert abs(S).bit_length() - 1 == _TOP_LEAD[fmt], (kind, abs(S).bit_length())
+        v = abs(S) * Fraction(2) ** (sa + sb - 254 - 2 * m8.UNIT[fmt])
+        assert m8.mx_dot8_bits(fmt, a, sa, b, sb) == exp
+        assert _fp32_normal_mag(exp) != v, kind
+        found[base].append(kind)
+    missing = [k for k, kinds in found.items() if set(kinds) != {k, k + "n"}]
+    assert not missing, missing
+
+
+def _fold(start, dots):
+    acc = start
+    for d in dots:
+        acc = tileref.fp32_add_rne(acc, d)
+    return acc
+
+
+@pytest.mark.parametrize("fmt", [0, 1, 2])
+def test_neg_zero_first_discriminates_start(fmt):
+    """I14: a −0 block result at k = 0 separates a fold from +0 from both wrong starts."""
+    path = P3 / f"tile_f{fmt}_directed.tvec"
+    jobs = [j for j in vecio.read_tvec(path) if j.kind == "neg_zero_first"]
+    assert len(jobs) == 1
+    j = jobs[0]
+    rejected = None
+    for i in range(4):
+        for col in range(4):
+            dots = [tileref.block_dot(fmt, *j.a[i][k], *j.b[col][k]) for k in range(j.kb)]
+            assert dots[0] == 0x80000000, (fmt, i, col, hex(dots[0]))
+            correct = _fold(0x00000000, dots)
+            from_neg0 = _fold(0x80000000, dots)
+            from_first = _fold(dots[0], dots[1:])
+            assert j.c[4 * i + col] == correct
+            assert correct != from_neg0 and correct != from_first
+            assert rejected is None or rejected == (from_neg0, from_first)
+            rejected = (from_neg0, from_first)
+    from_neg0, from_first = rejected
+    print(f"job neg_zero_first FMT={fmt} file={path.name}: correct start +0 (0x00000000) -> "
+          f"C {j.c[0]:#010x}; rejects start -0 (0x80000000) -> {from_neg0:#010x}; "
+          f"rejects start=first block result (0x80000000) -> {from_first:#010x}")
+
+
+@pytest.mark.parametrize("fmt", [0, 1, 2])
+@pytest.mark.parametrize("kb", [100, 1024])
+def test_long_kb_jobs(fmt, kb):
+    """I15: every format has a KB=100 job and a KB=1024 job whose C is the model fold."""
+    jobs = [j for j in vecio.read_tvec(P3 / f"tile_f{fmt}_random_s1.tvec") if j.kind == f"kb{kb}"]
+    assert len(jobs) == 1, (fmt, kb, len(jobs))
+    j = jobs[0]
+    assert j.kb == kb
+    assert tuple(tileref.tile_ref(fmt, j.a, j.b)) == j.c
 
 
 def test_vector_budget():
