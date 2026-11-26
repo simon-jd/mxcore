@@ -25,6 +25,8 @@ package mx_tile_pkg;
     bit [31:0]  c[16];
     // TLAST injection: step index carrying TLAST (-1: never). Default kb-1 (correct).
     int         a_last_at, b_last_at;
+    // 0: the test built this job. The scoreboard still checks C, and the offline report does not classify it.
+    bit         in_file = 1;
     function new(string name = "tile_job"); super.new(name); endfunction
     function bit [1:0] err_bits();
       return {b_last_at != kb - 1, a_last_at != kb - 1};
@@ -91,6 +93,7 @@ package mx_tile_pkg;
     axis_ctl     ctl;
     tile_job     exp[$];
     int unsigned beat, jobs_since_reset, jobs_checked, words, dropped_jobs;
+    string       tvec;
     function new(string name, uvm_component parent); super.new(name, parent); c_imp = new("c_imp", this); endfunction
 
     function void push(tile_job j, int unsigned epoch);
@@ -141,6 +144,8 @@ package mx_tile_pkg;
         beat = 0;
         jobs_since_reset++;
         jobs_checked++;
+        // Offline coverage counts a file job only: the report classifies dot8.* and acc.* from the file and index.
+        if (j.in_file) $display("[SB] checked %s %0d", tvec, j.idx);
       end
     endfunction
   endclass
@@ -200,12 +205,9 @@ package mx_tile_pkg;
       if (n >= 50) p3cov_pkg::hit("axi.c_stall_ge_50");
     endfunction
     function void sample_job(int k, bit [1:0] e); kb = k; err = e; cg_job.sample(); endfunction
+    // Named reset.* bins are counted by the bound probe from DUT state. Sampling here as well would double-count.
     function void sample_reset(int kind, int n);
-      string k = "aresetn", f = "ge2";  // (Verilator pads string ?: results to equal length: use if/else)
       rkind = kind; inflight = n; cg_reset.sample();
-      if (kind != 0) k = "soft";
-      if (n == 0) f = "0"; else if (n == 1) f = "1";
-      p3cov_pkg::hit({"reset.", k, ".inflight_", f});
     endfunction
     function void sample_skew(int wa, int wb);
       skew = (wa == 0 && wb == 0) ? 0 : (wa != 0) ? ((wa < 4) ? 1 : 2) : ((wb < 4) ? 3 : 4);
@@ -470,6 +472,24 @@ package mx_tile_pkg;
       else `uvm_info("SB", $sformatf("JOBS register = %0d (matches)", v), UVM_LOW)
     endtask
 
+    // vectors/p3 tops out at KB = 64, so tile.kb_gt_64 would stay empty. One all-zero KB = 65 job (KMINUS1 = 64).
+    // Every element is 0, so each block dot is +0 and the 16 C words are +0 (model.tileref.tile_ref, FMT 0/1/2).
+    task run_kb_gt_64();
+      tile_job z = tile_job::type_id::create("kb65");
+      tile_job q[$];
+      z.kb = 65;
+      z.in_file = 0;
+      z.a_last_at = 64;
+      z.b_last_at = 64;
+      z.name = "kb65-zero";
+      for (int k = 0; k < z.kb; k++) begin
+        z.a.push_back('0);
+        z.b.push_back('0);
+      end
+      q.push_back(z);
+      run_jobs(q);
+    endtask
+
     function void load_jobs();
       read_tvec(cfg.tvec, jobs);
       if (cfg.njobs != 0 && jobs.size() > cfg.njobs) jobs = jobs[0:cfg.njobs - 1];
@@ -480,6 +500,8 @@ package mx_tile_pkg;
 
     task run_phase(uvm_phase phase);
       phase.raise_objection(this);
+      // Set after build: the scoreboard does not exist until the env's build_phase has run.
+      env.sb.tvec = cfg.tvec;
       env.lvif.aresetn = 1'b0;
       hw_reset(5);
       body();

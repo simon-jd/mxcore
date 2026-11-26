@@ -33,12 +33,15 @@ run arch1 --top-module mx_dot -GARCH=1 rtl/mx_dot.sv rtl/mx_dot_props.sv
 # FMT 0 uses mx_dot. FMT 1 and 2 use mx_dot8. mx_pe_props is bound from its own file.
 run fmt0 --top-module mx_tile_axi -GFMT=0 \
   rtl/mx_dot.sv rtl/mx_dot_props.sv rtl/fp32_add.sv rtl/mx_pe.sv rtl/mx_pe_props.sv \
-  rtl/mx_tile.sv rtl/mx_csr.sv rtl/mx_tile_axi.sv rtl/mx_tile_axi_props.sv
+  rtl/mx_tile.sv rtl/mx_csr.sv rtl/mx_tile_axi.sv rtl/mx_tile_axi_props.sv \
+  uvm/tile/p3cov_pkg.sv uvm/tile/p3cov_bind.sv
 run fmt1 --top-module mx_tile_axi -GFMT=1 \
   rtl/mx_dot8.sv rtl/mx_dot8_props.sv rtl/fp32_add.sv rtl/mx_pe.sv rtl/mx_pe_props.sv \
-  rtl/mx_tile.sv rtl/mx_csr.sv rtl/mx_tile_axi.sv rtl/mx_tile_axi_props.sv
+  rtl/mx_tile.sv rtl/mx_csr.sv rtl/mx_tile_axi.sv rtl/mx_tile_axi_props.sv \
+  uvm/tile/p3cov_pkg.sv uvm/tile/p3cov_bind.sv
 run fmt2 --top-module mx_tile_axi -GFMT=2 \
   rtl/mx_dot8.sv rtl/mx_dot8_props.sv rtl/fp32_add.sv rtl/mx_pe.sv rtl/mx_pe_props.sv \
-  rtl/mx_tile.sv rtl/mx_csr.sv rtl/mx_tile_axi.sv rtl/mx_tile_axi_props.sv
+  rtl/mx_tile.sv rtl/mx_csr.sv rtl/mx_tile_axi.sv rtl/mx_tile_axi_props.sv \
+  uvm/tile/p3cov_pkg.sv uvm/tile/p3cov_bind.sv
 
 exit "$fail"

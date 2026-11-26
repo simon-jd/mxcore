@@ -2,8 +2,8 @@
 ARCH ?= 1
 TEST ?= directed_test
 SEED ?= 1
-UVM_TESTS := directed_test random_test backpressure_test reset_inflight_test
-.PHONY: test cocotb cocotb8 cocotb-add cocotb-tile cocotb-axi vectors uvm uvm-all uvm-tile uvm-tile-all coverage formal mutants mutation mutants-p3 mutation-p3 regress lint
+UVM_TESTS := $(shell cat uvm/tests.list)
+.PHONY: test cocotb cocotb8 cocotb-add cocotb-tile cocotb-axi vectors uvm uvm-all uvm-tile uvm-tile-all coverage coverage-p3 formal mutants mutation mutants-p3 mutation-p3 regress lint
 
 test:
 	uv run pytest -q tests
@@ -50,8 +50,7 @@ uvm:
 uvm-all:
 	set -e; for t in $(UVM_TESTS); do bash scripts/run-uvm.sh $$t $(ARCH) $(SEED); done
 
-TILE_TESTS := csr_hw_reset_test csr_access_test tile_directed_test tile_random_test tile_backpressure_test \
-	tile_reset_test tile_err_test tile_corner_test
+TILE_TESTS := $(shell cat uvm/tile/tests.list)
 uvm-tile:
 	bash scripts/run-uvm-tile.sh $(TEST) $(FMT) $(SEED)
 
@@ -60,6 +59,12 @@ uvm-tile-all:
 
 coverage:
 	uv run python tools/coverage_report.py --arch $(ARCH) --out build/uvm/coverage_arch$(ARCH).md $(foreach t,$(UVM_TESTS),build/uvm/arch$(ARCH)/$(t)_s$(SEED).dat)
+
+# FMT 0, 1 and 2, seed 1, then the tile report. Non-zero if a bin is unhit, a log is missing or failed,
+# or a bin's hit/unhit status differs from docs/results/coverage_p3.md.
+coverage-p3:
+	set -e; for f in 0 1 2; do $(MAKE) uvm-tile-all FMT=$$f SEED=1; done
+	uv run python tools/coverage_report_tile.py --seed 1 --out build/coverage_p3.md --check docs/results/coverage_p3.md
 
 formal:
 	bash scripts/formal.sh prove_a$(ARCH) bmc_a$(ARCH) cover_a$(ARCH)
