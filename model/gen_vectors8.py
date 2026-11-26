@@ -166,8 +166,9 @@ def directed8(fmt):
 def top_bit_rows(fmt):
     """Inexact normal-range roundings whose leading one is the top magnitude bit of the signed sum
     (bit 40 of the 42-bit E4M3 sum, bit 68 of the 70-bit E5M2 sum). Appended after directed8(); the
-    corner jobs are built from directed8() alone. tie_carry does not fit in 32 lanes, nor does the
-    E5M2 value one below the tie."""
+    corner jobs are built from directed8() alone. tie_carry does not fit in 32 lanes. The same-sign
+    greedy block_for_sum8 cannot reach base-1 for E5M2, so that row uses one opposite-sign
+    min-subnormal product."""
     k = {1: 40, 2: 68}[fmt]
     base = (1 << k) + (1 << (k - 24))
     cases = {"tie_even_down": base, "tie_odd_up": base + (1 << (k - 23)), "tie_sticky_up": base + 1}
@@ -178,6 +179,17 @@ def top_bit_rows(fmt):
         for sgn in (1, -1):
             a, b = block_for_sum8(fmt, sgn * s)
             rows.append(row8(fmt, f"{name}:top" + ("" if sgn > 0 else "n"), a, 127, b, 127))
+    if fmt == 2:
+        # base-1 is one unit under the tie. One lane of the opposite-sign min subnormal supplies it.
+        for sgn in (1, -1):
+            a, b = block_for_sum8(2, sgn * base)
+            n = next((i for i, (x, y) in enumerate(zip(a, b)) if x == 0 and y == 0), None)
+            assert n is not None, "no empty lane for the E5M2 tie_below product"
+            b[n] = 0x01
+            a[n] = 0x81 if sgn > 0 else 0x01
+            got = sum(m8.int_form(2, x) * m8.int_form(2, y) for x, y in zip(a, b))
+            assert got == sgn * (base - 1), (sgn, got)
+            rows.append(row8(2, "tie_below:top" + ("" if sgn > 0 else "n"), a, 127, b, 127))
     return rows
 
 

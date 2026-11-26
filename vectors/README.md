@@ -61,7 +61,7 @@ MXFP8 directed kinds:
 - `max_s`: the largest |S|, both signs.
 - `tie_even_down`, `tie_odd_up`, `tie_sticky_up`, `tie_below`, `tie_carry`: rounding inside the normal range, with S
   wider than 24 bits, both signs. The `:top` rows put the leading one of S on the top magnitude bit of the sum
-  (bit 40 of the 42-bit E4M3 sum, bit 68 of the 70-bit E5M2 sum). E5M2 has no `:top` `tie_below`.
+  (bit 40 of the 42-bit E4M3 sum, bit 68 of the 70-bit E5M2 sum). Both formats carry all four `:top` kinds, in both signs.
 - `sub_tie`, `sub_to_normal`, `neg_zero_underflow`: the subnormal range.
 - `max_fp32`, `ovf_ulp`: the largest finite value and overflow by rounding.
 - `boundary_scales`: all 64 pairs of boundary scales.
