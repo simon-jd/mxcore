@@ -6,8 +6,9 @@
 # docs/results/mutation.md with tools/check_mutation.py (about an hour).
 # The clone goes to build/clean/ and reuses this checkout's pinned tools (.tools) and Python env (.venv) via
 # symlinks. Logs go to build/clean/logs/<step>.log; prints one PASS/FAIL line per step and exits 1 on any failure.
-# The clone is exactly this checkout's HEAD. git clone of a linked worktree checks out the main repository's HEAD,
-# so the sha is recorded first and the clone is detached onto it; a mismatch is a failure.
+# The clone must be exactly this checkout's HEAD, including when regress is started from a git worktree.
+# Record that sha, detach the clone onto it, and exit 1 if rev-parse HEAD in the clone differs. Do not
+# assume git clone checked out the invoking commit.
 # The frozen mx_dot port check (tests/test_frozen.py) reads the shared contracts from MXCORE_CONTRACTS, by default
 # contracts/ next to this checkout (the clone's parent has none), and fails if they are missing (review M1).
 set -u

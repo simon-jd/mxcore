@@ -53,7 +53,8 @@ def test_makefile_phony_lists_every_target():
 def assert_regress_clone_is_invoking_head(src: str) -> None:
     """The clean clone is detached at the invoking HEAD, and a mismatch exits 1.
 
-    This is the check as written before it required the compared sha to come from the clone.
+    The sha in the comparison must be the one just read by `git rev-parse HEAD` in the clone.
+    A tautology, or a copy of the invoking sha, does not count.
     """
     clone_at = src.index('git clone -q "$ROOT" "$C/mxcore"')
     before, after = src[:clone_at], src[clone_at:]
@@ -63,9 +64,13 @@ def assert_regress_clone_is_invoking_head(src: str) -> None:
     detach = re.search(rf'^git -C "\$C/mxcore" checkout --detach "\${sha}"', after, re.M)
     assert detach, f"regress.sh must `git checkout --detach` the recorded sha ({sha}) in the clone"
     tail = after[detach.end():]
-    compared = re.search(rf'^if \[ "\$([A-Za-z_][A-Za-z0-9_]*)" != "\${sha}" \]; then$', tail, re.M)
+    read_back = re.search(r'^([A-Za-z_][A-Za-z0-9_]*)="\$\(git -C "\$C/mxcore" rev-parse HEAD\)"', tail, re.M)
+    assert read_back, "regress.sh must read the clone HEAD with git rev-parse"
+    clone_sha = read_back.group(1)
+    assert clone_sha != sha, "the clone sha and the invoking sha must be different variables"
+    compared = re.search(rf'^if \[ "\${clone_sha}" != "\${sha}" \]; then$', tail[read_back.end():], re.M)
     assert compared, "regress.sh must fail when the clone HEAD differs from the invoking HEAD"
-    body = tail[compared.end():]
+    body = tail[read_back.end() + compared.end():]
     fi = body.find("\nfi")
     assert fi != -1 and re.search(r"^\s*exit 1\s*$", body[:fi], re.M), "a HEAD mismatch must exit 1"
 
@@ -91,9 +96,9 @@ _REGRESS_HEAD_COPIED = _regress_head_script(
 def test_regress_clone_detaches_at_invoking_head():
     """The clean clone is the invoking checkout's HEAD.
 
-    git clone of a linked worktree checks out the main repository's HEAD, not the worktree's, so regress.sh
-    records the invoking sha, runs `git checkout --detach` of that sha in the clone, and exits 1 if the
-    clone's HEAD still differs.
+    regress.sh records that sha, detaches the clone onto it, reads the clone's HEAD with git rev-parse,
+    and exits 1 if the two shas differ. regress may be started from a git worktree, so the clone's HEAD
+    is checked rather than assumed.
     """
     assert_regress_clone_is_invoking_head((ROOT / "scripts/regress.sh").read_text())
 
@@ -105,6 +110,13 @@ def test_regress_head_check_rejects_a_sha_not_read_from_the_clone():
         assert_regress_clone_is_invoking_head(_REGRESS_HEAD_TAUTOLOGY)
     with pytest.raises(AssertionError):
         assert_regress_clone_is_invoking_head(_REGRESS_HEAD_COPIED)
+
+
+def test_regress_head_check_accepts_a_clone_rev_parse():
+    src = _regress_head_script(
+        'CLONE_SHA="$(git -C "$C/mxcore" rev-parse HEAD)" || exit 1\n'
+        'if [ "$CLONE_SHA" != "$HEAD_SHA" ]; then\n  exit 1\nfi\n')
+    assert_regress_clone_is_invoking_head(src)
 
 
 def test_regress_script_does_not_claim_clone_uses_primary_head():
