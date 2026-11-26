@@ -43,6 +43,13 @@ def test_no_unpinned_orfs_anywhere():
             assert "orfs:latest" not in p.read_text(), p
 
 
+def test_makefile_phony_lists_every_target():
+    mk = (ROOT / "Makefile").read_text()
+    targets = set(re.findall(r"^([A-Za-z0-9_-]+):(?!=)", mk, re.M))
+    phony = set(re.search(r"^\.PHONY:(.*)$", mk, re.M).group(1).split())
+    assert targets == phony, f"missing from .PHONY: {targets - phony}; not targets: {phony - targets}"
+
+
 @pytest.mark.parametrize("script", sorted(p.relative_to(ROOT).as_posix() for d in ("scripts", "tools")
                                           for p in (ROOT / d).glob("*.sh")))
 def test_shell_script_parses(script):
