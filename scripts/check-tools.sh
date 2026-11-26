@@ -1,10 +1,36 @@
 #!/usr/bin/env bash
-# Phase-0 toolchain checks. Usage: scripts/check-tools.sh [uvm|sby|orfs|all]  (logs under build/)
+# Toolchain checks. Usage: scripts/check-tools.sh [versions|uvm|sby|orfs|all]  (logs under build/)
+#   versions  the installed OSS CAD Suite release (its VERSION file) and what `verilator --version` and `yosys -V`
+#             print equal the pins in scripts/env.sh; fails on a mismatch. Offline; also run first by uvm, sby, all.
+#   uvm       builds and runs the Antmicro UVM example with the pinned Verilator and UVM
+#   sby       sby and the yosys-slang plugin load
+#   orfs      the ORFS asap7 gcd flow, RTL to GDS, in the pinned image (Docker)
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 cd "$MXROOT"
 what="${1:-all}"
 J="$(nproc)"
+
+check_versions() {
+  local bad=0 got
+  got="$(cat .tools/oss-cad-suite/VERSION 2>/dev/null || echo "none (no .tools/oss-cad-suite/VERSION)")"
+  if [ "$got" != "${OCS_DATE//-/}" ]; then
+    echo "OSS CAD Suite: installed $got, pinned ${OCS_DATE//-/}"; bad=1
+  fi
+  got="$(verilator --version 2>&1 || true)"
+  if [ "$got" != "$VERILATOR_VERSION" ]; then
+    echo "verilator --version: got '$got', pinned '$VERILATOR_VERSION'"; bad=1
+  fi
+  got="$(yosys -V 2>&1 || true)"
+  if [ "$got" != "$YOSYS_VERSION" ]; then
+    echo "yosys -V: got '$got', pinned '$YOSYS_VERSION'"; bad=1
+  fi
+  if [ "$bad" != 0 ]; then
+    echo "versions: MISMATCH with the pins in scripts/env.sh (scripts/setup-tools.sh installs them)" >&2
+    return 1
+  fi
+  echo "versions: OK (OSS CAD Suite $OCS_DATE; $VERILATOR_VERSION; $YOSYS_VERSION)"
+}
 
 check_uvm() {
   local O=build/uvm-example E=.tools/uvm-example
@@ -36,6 +62,10 @@ check_orfs() {
 }
 
 case "$what" in
-  uvm) check_uvm ;; sby) check_sby ;; orfs) check_orfs ;;
-  all) verilator --version; check_sby; check_uvm; check_orfs ;;
+  versions) check_versions ;;
+  uvm) check_versions; check_uvm ;;
+  sby) check_versions; check_sby ;;
+  orfs) check_orfs ;;
+  all) check_versions; check_sby; check_uvm; check_orfs ;;
+  *) echo "usage: scripts/check-tools.sh [versions|uvm|sby|orfs|all]" >&2; exit 2 ;;
 esac

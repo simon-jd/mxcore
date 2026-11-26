@@ -3,6 +3,12 @@
 Installed by `scripts/setup-tools.sh` (into `.tools/`, git-ignored) on 2026-11-24, host `home-ubuntu`
 (Linux 7.0.0-42, x86-64). Checked by `scripts/check-tools.sh all` (logs in `build/`).
 
+Every pin below (OSS CAD Suite release and sha256, the Verilator and Yosys version strings, the UVM commits, the ORFS
+digest) is defined once, in `scripts/env.sh`; `tests/test_scripts.py` checks that this file records the same values.
+`setup-tools.sh` checks the tarball against the sha256 before extracting it and keeps an existing
+`.tools/oss-cad-suite` only if its `VERSION` file names the pinned release. `check-tools.sh versions` compares what
+`verilator --version` and `yosys -V` print with the pins.
+
 | Tool | Version / pin | Source |
 |---|---|---|
 | OSS CAD Suite | release `2026-11-24`, `oss-cad-suite-linux-x64-20261124.tgz`, sha256 `b19b923934ff1625c8d8057d1f652e37f4272bcb6a5e391df5b090d06ff51efb` | https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-11-24/oss-cad-suite-linux-x64-20261124.tgz |
