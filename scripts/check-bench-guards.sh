@@ -3,8 +3,11 @@
 #
 # Builds a scratch copy of HEAD with git archive under build/bench-guards/ (uncommitted
 # edits do not leak in) and checks two things:
-#   (a) With mx_dot's in_ready tied low in that copy only, `make cocotb ARCH=1` ends by
-#       itself with failing tests, before an outer `timeout 1200`.
+#   (a) With mx_dot's in_ready tied low in that copy only, `make cocotb ARCH=1 PROPS=0`
+#       ends by itself with failing tests, before an outer `timeout 1200`.
+#       PROPS=0 leaves the property files out. With them compiled, h_count's $stop
+#       fails every test in a few cycles and the bench bound never runs. The guard
+#       passes only when the log shows that bench bound.
 #   (b) With mutants/p3_pe_acc_neg0.patch applied in a second copy, `make cocotb-tile FMT=0`
 #       fails in test_tile_signed_zero.
 # Exits 0 only when both guards work. Reuses this checkout's .tools and .venv via symlinks.
@@ -69,10 +72,11 @@ PY
     return 1
   fi
   t0=$(date +%s)
-  timeout -k 15 "$HANG_TIMEOUT" make -C "$dest" cocotb ARCH=1 > "$log" 2>&1
+  # Command-line PROPS reaches tests/cocotb through $(MAKE). PROPS ?= 1 does not override it.
+  timeout -k 15 "$HANG_TIMEOUT" make -C "$dest" cocotb ARCH=1 PROPS=0 > "$log" 2>&1
   rc=$?
   dt=$(( $(date +%s) - t0 ))
-  echo "hang-guard: make cocotb ARCH=1 exit $rc after ${dt}s (timeout ${HANG_TIMEOUT}s) log $log"
+  echo "hang-guard: make cocotb ARCH=1 PROPS=0 exit $rc after ${dt}s (timeout ${HANG_TIMEOUT}s) log $log"
   if [ "$rc" -eq 124 ] || [ "$dt" -ge "$HANG_TIMEOUT" ]; then
     echo "hang-guard: still running at the outer timeout" >&2
     return 1
@@ -91,6 +95,19 @@ PY
   cat "$BASE/hang.results"
   if grep -q '^PASS ' "$BASE/hang.results"; then
     echo "hang-guard: a test passed with in_ready tied low" >&2
+    return 1
+  fi
+  # Any all-fail results.xml is not enough: h_count's $stop does that too.
+  if ! grep -q "no input handshake" "$log"; then
+    echo "hang-guard: bench handshake bound did not fire" >&2
+    return 1
+  fi
+  if grep -q "u_props.h_count" "$log"; then
+    echo "hang-guard: property h_count stopped the sim; PROPS=0 did not take effect" >&2
+    return 1
+  fi
+  if ! grep -q "sim_build_noprops" "$log"; then
+    echo "hang-guard: black-box build directory was not used" >&2
     return 1
   fi
   return 0

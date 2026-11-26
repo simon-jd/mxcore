@@ -57,3 +57,19 @@ def test_props_switch_defaults_on_and_filters():
         assert name in text, name
     sim = [ln for ln in _code_lines(text) if ln.startswith("SIM_BUILD")]
     assert sim and "PROPS" in sim[0], sim  # a black-box build must not reuse the props binary
+
+
+def test_hang_guard_requires_bench_bound():
+    """The hang guard builds black-box and passes only if the bench bound fired.
+
+    A property $stop also fails every test. That must not satisfy the guard.
+    """
+    script = ROOT / "scripts" / "check-bench-guards.sh"
+    code = _code_lines(script.read_text())
+    hang = [ln for ln in code if "make" in ln and "cocotb" in ln and "cocotb-tile" not in ln]
+    assert hang, "hang guard must invoke make cocotb"
+    assert any("PROPS=0" in ln for ln in hang), hang
+    assert any("no input handshake" in ln for ln in code)
+    assert any("u_props.h_count" in ln for ln in code)
+    assert any("sim_build_noprops" in ln for ln in code)
+
