@@ -162,6 +162,22 @@ def test_tile_directed_kinds(fmt):
     assert ko["subnormal_acc"][0] == 0x00800000 | 1 << 13  # 2^-126 + 2^-136 = min normal + 2^10 subnormal ulps
 
 
+@pytest.fixture(scope="session")
+def regenerated_p3(tmp_path_factory):
+    """One regeneration of all 15 phase-3 files (M18). Shared so `make test` stays under 300 s."""
+    out = tmp_path_factory.mktemp("p3")
+    gen_vectors.main(["--out", str(out), "--set", "mx8", "--seed", "1", "--random", "20000"])
+    gen_vectors.main(["--out", str(out), "--set", "fp32add", "--seed", "1", "--random", "50000"])
+    gen_vectors.main(["--out", str(out), "--set", "tile", "--seed", "1", "--jobs", "300"])
+    return out / vecio.P3_DIR
+
+
+@pytest.mark.parametrize("name", NEW_VEC8 + NEW_ADD + NEW_TILE)
+def test_p3_regenerates_byte_identical(name, regenerated_p3):
+    """M18: every committed phase-3 file matches the generator byte for byte."""
+    assert filecmp.cmp(regenerated_p3 / name, P3 / name, shallow=False), name
+
+
 @pytest.mark.parametrize("name", NEW_VEC8 + NEW_ADD + NEW_TILE)
 def test_committed_files_recheck(name):
     path = P3 / name
