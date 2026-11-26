@@ -143,8 +143,14 @@ class HandshakeBench:
         return accepted
 
     def _check_stall(self, stall):
+        """Fail once `stall` missed cycles have reached the section 7 bound.
+
+        accept and send_all increment, then call this. `stall < limit` raises on
+        the bound itself. `<=` would wait one more cycle and report limit + 1.
+        Drain's `while waited < limit` already stops on this same count.
+        """
         limit = self.handshake_limit()
-        assert stall <= limit, (
+        assert stall < limit, (
             f"no input handshake in {stall} cycles "
             f"(bound {limit} = latency {self.latency} * {HANDSHAKE_LATENCY_MULTIPLIER}, "
             f"contract section 7)"
