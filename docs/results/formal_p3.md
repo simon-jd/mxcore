@@ -56,7 +56,9 @@ All properties are clocked immediate assertions over explicit history registers,
     mx_dot8.sby), and `tile_bmc_f0` checks every tile property with the real MXFP4 PEs to depth 12.
 - **`p_results_le_jobs` is not checked by k-induction.** It relates the C-beat count to the jobs started, and the
   tile's internal job counter carries no invariant linking the two, so the property is not inductive. It is compiled
-  out of the prove tasks with `MXT_INDUCTIVE_ONLY` and checked in `tile_bmc_f0` and in simulation.
+  out of the prove tasks with `MXT_INDUCTIVE_ONLY`. **Correction (refactor review I3):** `tile_bmc_f0` (depth 12)
+  can never reach a 16th C beat; the earliest is step 24. So no formal task checks this property, and only
+  simulation does. A deeper stubbed-PE BMC task is added in refactor step 4.
 - **Simulation.** The same bound properties run in every simulation with the real PEs:
   - the cocotb suites `cocotb8` (FMT 1, 2), `cocotb-tile` and `cocotb-axi` (FMT 0, 1, 2): 8/8 runs pass;
   - `uvm-tile-all` (FMT 0, 1, 2; Verilator `--assert`): 24/24 runs pass, with no assertion failures.

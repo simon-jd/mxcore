@@ -2,7 +2,8 @@
 #   scripts/formal.sh p3   or   sby -f formal/mx_tile.sby <task>
 # tile_prove_fN: k-induction of the protocol properties with the PE arithmetic stubbed (MX_FORMAL_STUB_PE,
 #                formal/mx_dot_stub.sv) and p_results_le_jobs left out (MXT_INDUCTIVE_ONLY: not inductive)
-# tile_bmc_f0:   BMC of every property, p_results_le_jobs included, with the real MXFP4 PEs (16 mx_dot + fp32_add)
+# tile_bmc_f0:   BMC of every property with the real MXFP4 PEs (16 mx_dot + fp32_add); p_results_le_jobs is compiled in
+#                but depth 12 never reaches a 16th C beat (refactor review I3), so it is not checked here
 # tile_cover_f0: reachability (every register read/written, SLVERR, C stall, a full job, two jobs), stubbed PEs
 [tasks]
 tile_prove_f0 prove
