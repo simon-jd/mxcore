@@ -1,16 +1,23 @@
 # cocotb + Verilator. Run from the repo root with `make cocotb [ARCH=0|1]` (mx_dot, the default TOP),
 # `make cocotb8 FMT=1|2` (TOP=mx_dot8), `make cocotb-add` (TOP=fp32_add),
 # `make cocotb-tile FMT=0|1|2` (TOP=mx_tile), `make cocotb-axi FMT=0|1|2` (TOP=mx_tile_axi).
+#
+# Verilator is the binary in VERILATOR_BIN_DIR (the pinned OSS CAD Suite). The suite is not put on PATH:
+# appending it lets an earlier verilator win, and prepending it would shadow the venv's python and cocotb (M2).
+# PROPS=0 leaves every *_props.sv file out (black-box mode). The default compiles them.
+# +verilator+rand+reset+2 randomises state with no initialiser so a reset that forgets a register shows up
+# (I12). It is a runtime plusarg on SIM_ARGS. EXTRA_ARGS is also passed to `verilator -cc`.
 ROOT := $(abspath $(CURDIR)/../..)
-# appended, so the uv venv's python/cocotb come first and only verilator etc. come from the suite
-export PATH := $(PATH):$(ROOT)/.tools/oss-cad-suite/bin
+export VERILATOR_BIN_DIR := $(ROOT)/.tools/oss-cad-suite/bin
 
 TOP ?= mx_dot
 ARCH ?= 1
 FMT ?= 1
-export ARCH FMT
+PROPS ?= 1
+export ARCH FMT TOP
 SIM ?= verilator
 TOPLEVEL_LANG = verilog
+SIM_ARGS += +verilator+rand+reset+2
 
 ifeq ($(TOP),mx_dot)
 VERILOG_SOURCES = $(ROOT)/rtl/mx_dot.sv $(ROOT)/rtl/mx_dot_props.sv
@@ -43,8 +50,13 @@ else
 $(error unknown TOP=$(TOP))
 endif
 
+ifeq ($(PROPS),0)
+VERILOG_SOURCES := $(filter-out %_props.sv,$(VERILOG_SOURCES))
+endif
+
 COCOTB_TOPLEVEL = $(TOP)
-SIM_BUILD = $(OUTDIR)/sim_build
+# PROPS=0 gets its own build directory so it cannot reuse a binary that still has the property files.
+SIM_BUILD = $(OUTDIR)/sim_build$(if $(filter 0,$(PROPS)),_noprops)
 COCOTB_RESULTS_FILE = $(OUTDIR)/results.xml
 EXTRA_ARGS += -Wall -Wno-fatal --assert
 
