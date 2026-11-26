@@ -6,13 +6,27 @@
 # docs/results/mutation.md with tools/check_mutation.py (about an hour).
 # The clone goes to build/clean/ and reuses this checkout's pinned tools (.tools) and Python env (.venv) via
 # symlinks. Logs go to build/clean/logs/<step>.log; prints one PASS/FAIL line per step and exits 1 on any failure.
+# The clone must be exactly this checkout's HEAD, including when regress is started from a git worktree.
+# Record that sha, detach the clone onto it, and exit 1 if rev-parse HEAD in the clone differs. Do not
+# assume git clone checked out the invoking commit.
+# The frozen mx_dot port check (tests/test_frozen.py) reads the shared contracts from MXCORE_CONTRACTS, by default
+# contracts/ next to this checkout (the clone's parent has none), and fails if they are missing (review M1).
 set -u
 MUT=0
 [ "${1:-}" = "--mutation" ] && MUT=1
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export MXCORE_CONTRACTS="${MXCORE_CONTRACTS:-$ROOT/../contracts}"
+export MXCORE_REQUIRE_CONTRACT=1
 C="$ROOT/build/clean"
 rm -rf "$C"
+HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD)" || exit 1
 git clone -q "$ROOT" "$C/mxcore" || exit 1
+git -C "$C/mxcore" checkout --detach "$HEAD_SHA" || exit 1
+CLONE_SHA="$(git -C "$C/mxcore" rev-parse HEAD)" || exit 1
+if [ "$CLONE_SHA" != "$HEAD_SHA" ]; then
+  echo "regress: clean clone HEAD $CLONE_SHA differs from invoking HEAD $HEAD_SHA" >&2
+  exit 1
+fi
 ln -s "$ROOT/.tools" "$C/mxcore/.tools"
 ln -s "$ROOT/.venv" "$C/mxcore/.venv"
 mkdir -p "$C/logs"

@@ -3,7 +3,7 @@ ARCH ?= 1
 TEST ?= directed_test
 SEED ?= 1
 UVM_TESTS := directed_test random_test backpressure_test reset_inflight_test
-.PHONY: test cocotb cocotb8 cocotb-add cocotb-tile cocotb-axi vectors uvm uvm-all uvm-tile uvm-tile-all coverage formal mutants mutation regress
+.PHONY: test cocotb cocotb8 cocotb-add cocotb-tile cocotb-axi vectors uvm uvm-all uvm-tile uvm-tile-all coverage formal mutants mutation mutants-p3 mutation-p3 regress
 
 test:
 	uv run pytest -q tests
@@ -59,7 +59,7 @@ uvm-tile-all:
 	set -e; for t in $(TILE_TESTS); do bash scripts/run-uvm-tile.sh $$t $(FMT) $(SEED); done
 
 coverage:
-	python3 tools/coverage_report.py --arch $(ARCH) --out build/uvm/coverage_arch$(ARCH).md $(foreach t,$(UVM_TESTS),build/uvm/arch$(ARCH)/$(t)_s$(SEED).dat)
+	uv run python tools/coverage_report.py --arch $(ARCH) --out build/uvm/coverage_arch$(ARCH).md $(foreach t,$(UVM_TESTS),build/uvm/arch$(ARCH)/$(t)_s$(SEED).dat)
 
 formal:
 	bash scripts/formal.sh prove_a$(ARCH) bmc_a$(ARCH) cover_a$(ARCH)
