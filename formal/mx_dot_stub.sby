@@ -1,0 +1,27 @@
+# The PE formal stub proved on its own (refactor review I6). Run: scripts/formal.sh p3
+#   stub_bmc_lat2: S0=0, LAT 2, capacity 3
+#   stub_bmc_lat3: S0=1, LAT 3, capacity 4
+# No MXP_SAFETY_ONLY, so p_bounded_latency and p_capacity are checked. Depth is
+# latency + capacity + 4, the same rule as the real dot units.
+[tasks]
+stub_bmc_lat2 lat2 bmc
+stub_bmc_lat3 lat3 bmc
+
+[options]
+bmc: mode bmc
+lat2: depth 9
+lat3: depth 11
+
+[engines]
+smtbmc yices
+
+[script]
+plugin -i slang
+stub_bmc_lat2: read_slang --formal -D MX_STUB_PROPS -G S0=0 --top mx_dot_stub mx_dot_stub.sv mx_dot8_props.sv mx_dot_stub_bind.sv
+stub_bmc_lat3: read_slang --formal -D MX_STUB_PROPS -D STUB_LAT3 -G S0=1 --top mx_dot_stub mx_dot_stub.sv mx_dot8_props.sv mx_dot_stub_bind.sv
+prep -top mx_dot_stub
+
+[files]
+mx_dot_stub.sv
+../rtl/mx_dot8_props.sv
+mx_dot_stub_bind.sv

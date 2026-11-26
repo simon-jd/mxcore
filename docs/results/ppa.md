@@ -2,8 +2,8 @@
 
 ## Micro-architecture (cycles)
 
-Source: the commit `h1: ARCH=0 micro-architecture` (parent 2c92d21). The latencies are checked by `p_bounded_latency`
-(`make formal ARCH=N`, BMC depth LAT+4, SymbiYosys + yosys-slang + Yices 2.8.0, OSS CAD Suite 2026-11-24) and by
+Source: the commit `h1: ARCH=0 micro-architecture` (parent 2c92d21). The latencies are BMC-checked by `p_bounded_latency`
+(`make formal ARCH=N`, BMC depth latency + capacity + 4, SymbiYosys + yosys-slang + Yices 2.8.0, OSS CAD Suite 2026-11-24) and by
 the `c_latency` cover in simulation (Verilator 5.055).
 
 | | ARCH=1 | ARCH=0 |

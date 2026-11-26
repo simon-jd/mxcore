@@ -1,6 +1,6 @@
 """PPA tooling (phase 3, Task 21; review finding M2): latency and throughput come from the timing table in
 contracts/mx_tile.md section 7 (parsed by model/timing.py), never from constants in tools/synth_metrics.py. The
-dot-unit rows must equal the LAT of the formally proved p_bounded_latency properties; scripts/synth.sh maps each design
+dot-unit rows must equal the LAT of the BMC-checked p_bounded_latency properties; scripts/synth.sh maps each design
 to its config and output dir."""
 import json
 import os
@@ -24,6 +24,7 @@ def test_no_hardcoded_latency():
 
 @pytest.mark.parametrize("arch", [0, 1])
 def test_mx_dot_latency_matches_proved_lat(arch):
+    """Section 7 latency equals the LAT of the BMC-checked p_bounded_latency property."""
     props = (ROOT / "rtl/mx_dot_props.sv").read_text()
     m = re.search(r"localparam int LAT = \(ARCH == 1\) \? (\d+) : (\d+);", props)
     assert m
@@ -33,7 +34,8 @@ def test_mx_dot_latency_matches_proved_lat(arch):
 
 @pytest.mark.parametrize("fmt", [1, 2])
 def test_mx_dot8_latency_matches_proved_lat(fmt):
-    m = re.search(r"localparam int LAT = (\d+);", (ROOT / "rtl/mx_dot8_props.sv").read_text())
+    """Section 7 latency equals the LAT of the BMC-checked p_bounded_latency property."""
+    m = re.search(r"parameter int LAT = (\d+)", (ROOT / "rtl/mx_dot8_props.sv").read_text())
     assert m
     assert timing("mx_dot8", fmt)["latency"] == int(m.group(1))
 

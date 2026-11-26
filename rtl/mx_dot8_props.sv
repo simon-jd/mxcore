@@ -6,11 +6,17 @@
 //                      unless reset is asserted
 //   p_no_spurious_out  an output handshake only happens when an accepted transaction is outstanding since reset
 //   p_reset_clears     out_valid and in_ready are low while rst_n is low, and out_valid is low on the cycle after
-//   p_bounded_latency  with out_ready high and no reset, a transaction accepted at edge t gives out_valid at t+3
+//   p_bounded_latency  with out_ready high and no reset, a transaction accepted at edge t gives out_valid at t+LAT
+//   p_capacity         at most CAPACITY transactions are held (skid + stage 0 + stage 1 + output)
 //
+// LAT and CAPACITY are parameters so the formal stub (formal/mx_dot_stub_bind.sv) can bind the same properties
+// at LAT 2 / capacity 3 and LAT 3 / capacity 4. The mx_dot8 bind below uses the defaults, 3 and 4.
 // h_* are helper invariants (outstanding count = skid + stage 0 + stage 1 + output register; skid state) that make the
 // safety properties inductive. Everything is gated by seen_reset: the contract requires a reset before use.
-module mx_dot8_props (
+module mx_dot8_props #(
+  parameter int LAT = 3,
+  parameter int CAPACITY = 4
+) (
   input logic        clk,
   input logic        rst_n,
   input logic        in_valid,
@@ -24,7 +30,6 @@ module mx_dot8_props (
   input logic        skid_v,
   input logic        rdy_q
 );
-  localparam int LAT = 3;
 
   /* verilator lint_off PROCASSINIT */  // initial values define the formal initial state
   logic       seen_reset = 1'b0;
@@ -51,6 +56,7 @@ module mx_dot8_props (
   logic [LAT:1] lat_track = '0;
   logic [1:0]   stall_run = '0;
   logic         past_busy = 1'b0;
+  logic         saw_lat = 1'b0;   // a bounded-latency check has already fired since reset
   /* verilator lint_on PROCASSINIT */
 
   always_ff @(posedge clk) begin
@@ -61,6 +67,8 @@ module mx_dot8_props (
     stall_run  <= (seen_reset && rst_n && out_valid && !out_ready) ? (stall_run == 2'd3 ? 2'd3 : stall_run + 2'd1)
                                                                     : 2'd0;
     past_busy  <= seen_reset && rst_n && held >= 3'd2;
+    if (!rst_n) saw_lat <= 1'b0;
+    else if (lat_track[LAT] && out_valid) saw_lat <= 1'b1;
   end
 
   always_ff @(posedge clk) begin
@@ -74,15 +82,22 @@ module mx_dot8_props (
     if (!rst_n)   p_reset_clears_now:  assert (!out_valid && !in_ready);
     if (past_rst) p_reset_clears_next: assert (!out_valid);
 
+    if (seen_reset && rst_n) p_capacity: assert (held <= 3'(CAPACITY));
+
 `ifndef MXP_SAFETY_ONLY
     if (lat_track[LAT] && rst_n) p_bounded_latency: assert (out_valid);
 `endif
 
     c_stall3:     cover (stall_run == 2'd3);
-    c_full:       cover (seen_reset && rst_n && held == 3'd4);
+    c_full:       cover (seen_reset && rst_n && held == 3'(CAPACITY));
     c_reset_busy: cover (past_busy && !rst_n);
     c_latency:    cover (lat_track[LAT] && rst_n && out_valid);
+    // Second firing of the latency condition: a later acceptance, not the empty-pipeline one.
+    c_later_acc:  cover (saw_lat && lat_track[LAT] && rst_n && out_valid);
   end
 endmodule
 
-bind mx_dot8 mx_dot8_props u_props (.*);
+// The stub tasks compile this file without mx_dot8 (formal/mx_dot_stub_bind.sv binds the stub instead).
+`ifndef MX_STUB_PROPS
+bind mx_dot8 mx_dot8_props #(.LAT(3), .CAPACITY(4)) u_props (.*);
+`endif

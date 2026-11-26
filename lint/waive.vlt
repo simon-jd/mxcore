@@ -1,0 +1,25 @@
+// Waivers for `make lint` (verilator --lint-only -Wall). One comment per waiver.
+// WIDTH and PIN rules are not waived. lint/lint.sh also passes -Werror-WIDTH* and -Werror-PIN*.
+`verilator_config
+
+// rtl/mx_dot8.sv is frozen (byte-identical to 7ba0561) and may only be waived.
+// prod() ignores elem_t's low flag bits (nan, inf, zero); those flags are handled beside the product.
+lint_off -rule UNUSEDSIGNAL -file "*mx_dot8.sv" -lines 85
+// to_fp32 keeps a wide significand. The bits above the rounded field are the overflow headroom, not a result.
+lint_off -rule UNUSEDSIGNAL -file "*mx_dot8.sv" -lines 161
+// bits[31] is the sign. to_fp32 applies it from `sign`, not from this word.
+lint_off -rule UNUSEDSIGNAL -file "*mx_dot8.sv" -lines 164
+
+// fp32_add.sv: same rounding headroom and sign bit as to_fp32. Folding them into the sum would change the
+// result. Waived so the file stays byte-stable for mutants/p3_add_tie_away.patch and p3_add_ftz.patch.
+lint_off -rule UNUSEDSIGNAL -file "*fp32_add.sv" -lines 23
+lint_off -rule UNUSEDSIGNAL -file "*fp32_add.sv" -lines 25
+
+// mx_tile_axi_props.sv holds mx_csr_props and mx_tile_axi_props. The cocotb file list compiles this one file;
+// splitting it is out of scope for this lint gate.
+lint_off -rule DECLFILENAME -file "*mx_tile_axi_props.sv"
+// awaddr and araddr are the full AXI-Lite addresses. The properties use the word address [7:2]; [1:0] are the
+// byte lanes and are not part of the check.
+lint_off -rule UNUSEDSIGNAL -file "*mx_tile_axi_props.sv" -lines 24
+// `last` and `c_v` are tile signals the bind connects. The assertions use beat_hs and job_sent instead.
+lint_off -rule UNUSEDSIGNAL -file "*mx_tile_axi_props.sv" -lines 95
