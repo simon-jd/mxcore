@@ -13,8 +13,8 @@ from cocotb.triggers import ReadOnly, RisingEdge
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from model import mx8ref as m8  # noqa: E402
-from model.gen_vectors8 import read_tvec  # noqa: E402
 from model.mxref import pack_elems  # noqa: E402
+from model.vecio import read_tvec  # noqa: E402
 
 FMT = int(os.environ.get("FMT", "0"))
 EW = 128 if FMT == 0 else 256

@@ -1,17 +1,16 @@
 """Phase-3 vector sets (contracts/mx_tile.md section 6): MXFP8 block dots, fp32_add and 4x4 tile jobs.
-Expected values come only from model.mx8ref / model.tileref. Driven by `python -m model.gen_vectors --set ...`."""
+Expected values come only from model.mx8ref / model.tileref. Driven by `python -m model.gen_vectors --set ...`;
+the file formats are in model/vecio.py."""
 import bisect
 import random
-from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
 from model import mx8ref as m8
 from model import tileref
-from model.gen_vectors import BOUNDARY_SCALES
-from model.mxref import pack_elems, unpack_elems
+from model.mxref import BOUNDARY_SCALES
+from model.vecio import NAME, Job, Row, write_add, write_tvec, write_vec8
 
-NAME = {1: "e4m3", 2: "e5m2"}
 ONE = {0: 2, 1: 0x38, 2: 0x3C}            # code of 1.0
 MAXC = {0: 7, 1: 0x7E, 2: 0x7B}           # largest finite positive code
 NEG = {0: 8, 1: 0x80, 2: 0x80}            # sign bit
@@ -19,16 +18,6 @@ MINSUB = {0: 1, 1: 0x01, 2: 0x01}         # I = 1
 NANS = {1: (0x7F, 0xFF), 2: (0x7D, 0x7E, 0x7F, 0xFD, 0xFE, 0xFF)}
 EW_HEX = {0: 32, 1: 64, 2: 64}
 FP32_MAX = 0x7F7FFFFF
-
-
-@dataclass(frozen=True)
-class Row:
-    kind: str
-    a: tuple
-    sa: int
-    b: tuple
-    sb: int
-    expected: int
 
 
 def row8(fmt, kind, a, sa, b, sb) -> Row:
@@ -232,40 +221,6 @@ def random8(fmt, seed, n):
     return [row8(fmt, *rand_pair(fmt, rng)) for _ in range(n)]
 
 
-# ---- MXFP8 file format -----------------------------------------------------------------------------------------
-
-def _hex8(codes):
-    return f"{m8.pack8(list(codes)):064x}"
-
-
-def write_vec8(path, rows, header="", comments=False):
-    with open(path, "w", newline="\n") as fh:
-        for h in header.splitlines():
-            fh.write(f"# {h}\n")
-        fh.write("# <a_elems> <a_scale> <b_elems> <b_scale> <expected>  (contracts/mx_tile.md section 6)\n")
-        for r in rows:
-            line = f"{_hex8(r.a)} {r.sa:02x} {_hex8(r.b)} {r.sb:02x} {r.expected:08x}"
-            fh.write(f"{line}  # {r.kind}\n" if comments else line + "\n")
-
-
-def _parse(path, widths):
-    out = []
-    with open(path) as fh:
-        for line in fh:
-            body = line.split("#", 1)[0].strip()
-            if not body:
-                continue
-            f = body.split(" ")
-            if len(f) != len(widths) or any(len(x) != w for x, w in zip(f, widths)):
-                raise ValueError(f"bad line in {path}: {line!r}")
-            out.append(tuple(int(x, 16) for x in f))
-    return out
-
-
-def read_vec8(path):
-    return _parse(path, (64, 2, 64, 2, 8))
-
-
 # ---- fp32_add --------------------------------------------------------------------------------------------------
 
 def _f32(sign, exp, man):
@@ -335,32 +290,7 @@ def random_add(seed, n):
     return out
 
 
-def write_add(path, triples, header=""):
-    with open(path, "w", newline="\n") as fh:
-        for h in header.splitlines():
-            fh.write(f"# {h}\n")
-        fh.write("# <x> <y> <z = fp32_add_rne(x, y)>  (contracts/mx_tile.md section 6)\n")
-        for t in triples:
-            fh.write("%08x %08x %08x\n" % t)
-
-
-def read_add(path):
-    return _parse(path, (8, 8, 8))
-
-
 # ---- tile jobs -------------------------------------------------------------------------------------------------
-
-@dataclass(frozen=True)
-class Job:
-    kind: str
-    a: tuple   # a[i][k] = (codes tuple, scale), row i of A
-    b: tuple   # b[j][k] = (codes tuple, scale), column j of B
-    c: tuple   # 16 words, C[i][j] at 4i+j
-
-    @property
-    def kb(self):
-        return len(self.a[0])
-
 
 def make_job(fmt, kind, a, b) -> Job:
     a = tuple(tuple((tuple(c), s) for c, s in row) for row in a)
@@ -427,12 +357,10 @@ def directed_tile(fmt):
     return jobs
 
 
-def corner_tile(fmt):
-    """The directed block-pair set of the format (gen_vectors.directed_set for FMT 0, directed8 otherwise) packed
-    four pairs per KB=1 job on the diagonal: PE(i,i) computes pair 4n+i exactly; the off-diagonal PEs compute the
-    cross pairs. Lets the tile bench (and its coverage) see every directed block case."""
-    from model.gen_vectors import directed_set
-    rows = directed_set() if fmt == 0 else directed8(fmt)
+def corner_tile(fmt, rows):
+    """The directed block-pair rows of the format (gen_vectors.directed_set() for FMT 0, directed8(fmt) otherwise)
+    packed four pairs per KB=1 job on the diagonal: PE(i,i) computes pair 4n+i exactly; the off-diagonal PEs compute
+    the cross pairs. Lets the tile bench (and its coverage) see every directed block case."""
     pairs = [((tuple(r.a), r.sa), (tuple(r.b), r.sb)) for r in rows]
     pairs += [pairs[-1]] * (-len(pairs) % 4)
     return [make_job(fmt, "corner", [[pairs[n + i][0]] for i in range(4)], [[pairs[n + i][1]] for i in range(4)])
@@ -449,65 +377,11 @@ def random_tile(fmt, seed, n):
     return jobs
 
 
-def _blk_hex(fmt, codes):
-    if fmt == 0:
-        return f"{pack_elems(list(codes)):032x}"
-    return _hex8(codes)
-
-
-def write_tvec(path, fmt, jobs, header=""):
-    with open(path, "w", newline="\n") as fh:
-        for h in header.splitlines():
-            fh.write(f"# {h}\n")
-        fh.write(f"# FMT {fmt}: j <KB>; k <a0> <sa0> .. <a3> <sa3> <b0> <sb0> .. <b3> <sb3>; c <C00> .. <C33>"
-                 "  (contracts/mx_tile.md section 6)\n")
-        for j in jobs:
-            fh.write(f"j {j.kb}  # {j.kind}\n")
-            for k in range(j.kb):
-                f = [f"{_blk_hex(fmt, c)} {s:02x}" for c, s in [j.a[i][k] for i in range(4)] + [j.b[i][k]
-                                                                                               for i in range(4)]]
-                fh.write("k " + " ".join(f) + "\n")
-            fh.write("c " + " ".join(f"{w:08x}" for w in j.c) + "\n")
-
-
-def read_tvec(path):
-    jobs = []
-    with open(path) as fh:
-        lines = fh.read().splitlines()
-    it = iter(lines)
-    for line in it:
-        body, _, comment = line.partition("#")
-        body = body.strip()
-        if not body:
-            continue
-        f = body.split()
-        if f[0] != "j" or len(f) != 2:
-            raise ValueError(f"expected 'j <KB>' in {path}: {line!r}")
-        kb = int(f[1])
-        a = [[] for _ in range(4)]
-        b = [[] for _ in range(4)]
-        fmt = None
-        for _ in range(kb):
-            g = next(it).split("#", 1)[0].split()
-            if g[0] != "k" or len(g) != 17:
-                raise ValueError(f"bad k line in {path}")
-            w = len(g[1])
-            fmt = 0 if w == 32 else 1
-            for s in range(8):
-                v, sc = int(g[1 + 2 * s], 16), int(g[2 + 2 * s], 16)
-                codes = tuple(unpack_elems(v) if w == 32 else m8.unpack8(v))
-                (a if s < 4 else b)[s % 4].append((codes, sc))
-        g = next(it).split("#", 1)[0].split()
-        if g[0] != "c" or len(g) != 17:
-            raise ValueError(f"bad c line in {path}")
-        jobs.append(Job(comment.strip(), tuple(map(tuple, a)), tuple(map(tuple, b)),
-                        tuple(int(x, 16) for x in g[1:])))
-    return jobs
-
-
 # ---- CLI glue --------------------------------------------------------------------------------------------------
 
-def generate(out: Path, which: str, seed: int, n_random: int, n_jobs: int) -> None:
+def generate(out: Path, which: str, seed: int, n_random: int, n_jobs: int, mx4_directed=()) -> None:
+    """Write the files of one set. mx4_directed: the MXFP4 directed rows (gen_vectors.directed_set()), needed for the
+    FMT 0 corner jobs of the tile set."""
     src = "model/gen_vectors8.py"
     if which == "mx8":
         for fmt in (1, 2):
@@ -526,10 +400,12 @@ def generate(out: Path, which: str, seed: int, n_random: int, n_jobs: int) -> No
                   header=f"fp32_add random: --set fp32add --seed {seed} --random {n_random} ({src})")
         print(f"fp32_add: directed {len(d)}, random {len(r)} lines")
     elif which == "tile":
+        if not mx4_directed:
+            raise ValueError("the tile set needs mx4_directed (gen_vectors.directed_set())")
         for fmt in (0, 1, 2):
             d = directed_tile(fmt)
             write_tvec(out / f"tile_f{fmt}_directed.tvec", fmt, d, header=f"mx_tile FMT={fmt} directed jobs ({src})")
-            cr = corner_tile(fmt)
+            cr = corner_tile(fmt, list(mx4_directed) if fmt == 0 else directed8(fmt))
             write_tvec(out / f"tile_f{fmt}_corner.tvec", fmt, cr,
                        header=f"mx_tile FMT={fmt} corner jobs: directed block pairs, 4 per KB=1 job ({src})")
             r = random_tile(fmt, seed, n_jobs)

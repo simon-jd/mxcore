@@ -11,7 +11,7 @@ from cocotb.triggers import ReadOnly, RisingEdge
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from model.gen_vectors import read_vec  # noqa: E402
+from model.vecio import read_vec  # noqa: E402
 
 VEC = ROOT / "vectors"
 TIMEOUT = 2000  # idle cycles allowed while waiting for results

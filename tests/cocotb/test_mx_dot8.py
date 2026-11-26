@@ -10,7 +10,7 @@ import cocotb
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from model.gen_vectors8 import NAME, read_vec8  # noqa: E402
+from model.vecio import NAME, read_vec8  # noqa: E402
 from test_mx_dot import Bench  # noqa: E402  (the class only; its tests are not collected here)
 
 FMT = int(os.environ.get("FMT", "1"))

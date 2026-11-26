@@ -8,7 +8,7 @@ from cocotb.triggers import Timer
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from model.gen_vectors8 import read_add  # noqa: E402
+from model.vecio import read_add  # noqa: E402
 
 
 async def run(dut, name):
