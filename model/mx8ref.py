@@ -170,7 +170,11 @@ def _floor_log2(v: Fraction) -> int:
 
 
 def quantize_block(fmt: int, xs, saturate: bool = True) -> tuple[list[int], int]:
-    """Convert 32 reals to (codes, scale) per contract section 3."""
+    """Convert 32 reals to (codes, scale) per contract section 3.
+
+    The scale code is clamp(E + 127, 0, 254), and each element is x / 2^(scale − 127) with that clamped
+    scale. A float NaN or ±Inf in the block returns scale 0xFF and 32 zero codes. ±Inf is model behaviour;
+    the contract names NaN only."""
     if len(xs) != N_ELEMS:
         raise ValueError("need 32 values")
     for x in xs:

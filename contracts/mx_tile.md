@@ -43,8 +43,8 @@ product implementation-defined. This contract fixes them as exact, with a single
 ## 3. Conversion to MX (reference model only; used to make realistic test data)
 
 - Shared exponent of a block: E = floor(log2(max |x_i|)) − emax_elem, with emax_elem = 2 (E2M1), 8 (E4M3), 15 (E5M2).
-  The scale is clamped to [0, 254]. All-zero block → scale 127. Any NaN input → scale 0xFF.
-- Element = x_i / 2^E, rounded to nearest even in the element format.
+  The scale code is clamp(E + 127, 0, 254). All-zero block → scale 127. Any NaN input → scale 0xFF.
+- Element = x_i / 2^(scale − 127), using the clamped scale, rounded to nearest even in the element format.
 - Overflow: **saturating** (default): ±max normal. Non-saturating: E4M3 → NaN, E5M2 → ±Inf. E2M1 always saturates.
 
 ## 4. FP32 accumulation (`fp32_add`, matches `mxcore-accel/docs/device.md`)
@@ -161,3 +161,5 @@ takes 16 cycles to leave `m_axis_c`.
 - 2026-11-25, section 6: the phase-3 vector files moved to `vectors/p3/` (same names). `../contracts/mx_dot.md`
   ("Vector files (`mxcore/vectors/*.vec`)") defines every `vectors/*.vec` as an MXFP4 file, and the H3 project reads
   every `vectors/*.vec` at its pinned commit. Refactor review M25.
+- 2026-11-26, section 3: the element is x_i / 2^(scale−127) with the scale code clamp(E+127, 0, 254), not x_i / 2^E
+  with the unclamped E. Refactor review M13.
