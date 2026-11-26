@@ -1,5 +1,5 @@
 """cocotb tests for rtl/mx_tile.sv (contracts/mx_tile.md section 5), FMT from the environment (0, 1, 2).
-Expected C values come only from vectors/tile_f<FMT>_*.tvec."""
+Expected C values come only from vectors/p3/tile_f<FMT>_*.tvec."""
 import os
 import random
 import sys
@@ -13,8 +13,8 @@ from cocotb.triggers import ReadOnly, RisingEdge
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from model import mx8ref as m8  # noqa: E402
-from model.gen_vectors8 import read_tvec  # noqa: E402
 from model.mxref import pack_elems  # noqa: E402
+from model.vecio import read_tvec  # noqa: E402
 
 FMT = int(os.environ.get("FMT", "0"))
 EW = 128 if FMT == 0 else 256
@@ -22,7 +22,7 @@ BW = EW + 8
 
 
 def jobs(kind):
-    return read_tvec(ROOT / "vectors" / f"tile_f{FMT}_{kind}.tvec")
+    return read_tvec(ROOT / "vectors" / "p3" / f"tile_f{FMT}_{kind}.tvec")
 
 
 def bus(blocks):

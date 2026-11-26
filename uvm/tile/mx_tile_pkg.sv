@@ -1,4 +1,4 @@
-// UVM environment for mx_tile_axi: jobs from vectors/tile_f<FMT>_*.tvec, AXI4-Stream A/B masters, C slave,
+// UVM environment for mx_tile_axi: jobs from vectors/p3/tile_f<FMT>_*.tvec, AXI4-Stream A/B masters, C slave,
 // AXI4-Lite agent with the register model (frontdoor, explicit prediction), scoreboard, coverage, base test.
 `ifndef FMT
   `define FMT 1
@@ -333,7 +333,7 @@ package mx_tile_pkg;
       int unsigned v;
       string s;
       cfg = tile_cfg::type_id::create("cfg");
-      cfg.tvec = $sformatf("vectors/tile_f%0d_random_s1.tvec", FMT);
+      cfg.tvec = $sformatf("vectors/p3/tile_f%0d_random_s1.tvec", FMT);
       configure();
       if ($value$plusargs("TVEC=%s", s)) cfg.tvec = s;
       if ($value$plusargs("NJOBS=%d", v)) cfg.njobs = v;

@@ -1,33 +1,40 @@
-"""Tests for model/gen_vectors.py (vector format per contracts/mx_dot.md)."""
+"""Tests for model/gen_vectors.py and the MXFP4 line format of model/vecio.py (contracts/mx_dot.md)."""
 import random
 from pathlib import Path
 
 import pytest
 
 from model import gen_vectors as gv
-from model.mxref import block_sum, mx_dot_bits, unpack_elems
+from model import vecio
+from model.mxref import block_sum, mx_dot_bits, pack_elems, unpack_elems
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_line_format():
-    a = gv.pack_elems([1] + [0] * 30 + [0xF])
-    line = gv.format_line(a, 0x7F, 0, 0xFF, 0x7FC00000)
+    a = pack_elems([1] + [0] * 30 + [0xF])
+    line = vecio.format_fields((a, 0x7F, 0, 0xFF, 0x7FC00000), vecio.VEC4)
     assert line == "f0000000000000000000000000000001 7f 00000000000000000000000000000000 ff 7fc00000"
-    assert gv.parse_line(line) == (a, 0x7F, 0, 0xFF, 0x7FC00000)
-    assert gv.parse_line("  # comment only") is None
-    assert gv.parse_line("") is None
-    assert gv.parse_line(line + "   # trailing comment") == (a, 0x7F, 0, 0xFF, 0x7FC00000)
+    assert vecio.parse_line(line) == (a, 0x7F, 0, 0xFF, 0x7FC00000)
+    assert vecio.parse_line("  # comment only") is None
+    assert vecio.parse_line("") is None
+    assert vecio.parse_line(line + "   # trailing comment") == (a, 0x7F, 0, 0xFF, 0x7FC00000)
     with pytest.raises(ValueError):
-        gv.parse_line("00 7f 00 7f 00000000")
+        vecio.parse_line("00 7f 00 7f 00000000")
+    with pytest.raises(ValueError):  # one space between fields (contracts/mx_dot.md)
+        vecio.parse_line(line.replace(" ", "  ", 1))
+    with pytest.raises(ValueError):
+        vecio.parse_line(line.replace("7f", "7g", 1))
+    with pytest.raises(ValueError):  # a value wider than its field is not written
+        vecio.format_fields((a, 0x100, 0, 0, 0), vecio.VEC4)
 
 
 def test_roundtrip_format(tmp_path):
     rows = gv.random_set(seed=3, n=500)
     p = tmp_path / "x.vec"
-    gv.write_vec(p, rows, header="test")
-    back = gv.read_vec(p)
-    assert back == [gv.row_tuple(r) for r in rows]
+    vecio.write_vec(p, rows, header="test")
+    back = vecio.read_vec(p)
+    assert back == [vecio.row_fields(0, r) for r in rows]
     assert all(isinstance(x, int) for t in back for x in t)
 
 
@@ -84,13 +91,28 @@ def test_expected_matches_model():
     for name in ["directed.vec", "random_s1.vec"]:
         path = ROOT / "vectors" / name
         assert path.exists(), path
-        rows = gv.read_vec(path)
+        rows = vecio.read_vec(path)
         assert len(rows) > 0
         pick = rows if len(rows) <= 1000 else rng.sample(rows, 1000)
         for a, sa, b, sb, e in pick:
             assert mx_dot_bits(unpack_elems(a), sa, unpack_elems(b), sb) == e
 
 
+def test_top_level_vec_files_are_mxfp4():
+    """../contracts/mx_dot.md ('Vector files (mxcore/vectors/*.vec)') makes every vectors/*.vec an MXFP4 file, and the
+    H3 project feeds each of them to its MXFP4 checker; files in other formats live in subdirectories."""
+    names = sorted(p.name for p in (ROOT / "vectors").glob("*.vec"))
+    assert {"directed.vec", "random_s1.vec"} <= set(names)
+    bad = []
+    for name in names:
+        try:
+            vecio.read_vec(ROOT / "vectors" / name)
+        except ValueError:
+            bad.append(name)
+    assert not bad, f"not MXFP4 .vec files: {bad}"
+
+
 def test_committed_size():
-    total = sum(p.stat().st_size for p in (ROOT / "vectors").glob("*.vec"))
+    """All .vec files, including the phase-3 ones in vectors/p3/ (test_vector_budget adds the .tvec files)."""
+    total = sum(p.stat().st_size for p in (ROOT / "vectors").rglob("*.vec"))
     assert total <= 20 * 1024 * 1024

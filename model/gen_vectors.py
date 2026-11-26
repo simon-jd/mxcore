@@ -2,15 +2,16 @@
 
 Usage: uv run python -m model.gen_vectors --out vectors/ --seed 1 --random 100000
 Writes <out>/directed.vec and <out>/random_s<seed>.vec in the format of contracts/mx_dot.md.
+--set mx8|fp32add|tile writes the phase-3 sets into <out>/p3/ instead (model/gen_vectors8.py).
 """
 import argparse
 import random
-from dataclasses import dataclass
 from pathlib import Path
 
-from model.mxref import block_sum, mx_dot_bits, pack_elems, unpack_elems
+from model import gen_vectors8
+from model.mxref import BOUNDARY_SCALES, block_sum, mx_dot_bits
+from model.vecio import Row, write_vec
 
-BOUNDARY_SCALES = (0, 1, 126, 127, 128, 253, 254, 0xFF)
 # code with a given positive q value
 _CODE_OF_Q = {1: 1, 2: 2, 3: 3, 4: 4, 6: 5, 8: 6, 12: 7}
 # positive products q_a*q_b -> (code_a, code_b), largest first
@@ -18,61 +19,9 @@ _PRODUCTS = sorted({qa * qb: (ca, cb) for qa, ca in _CODE_OF_Q.items() for qb, c
                    reverse=True)
 
 
-@dataclass(frozen=True)
-class Row:
-    kind: str
-    a: tuple
-    sa: int
-    b: tuple
-    sb: int
-    expected: int
-
-
 def make_row(kind: str, a, sa: int, b, sb: int) -> Row:
     a, b = tuple(a), tuple(b)
     return Row(kind, a, sa, b, sb, mx_dot_bits(list(a), sa, list(b), sb))
-
-
-def row_tuple(r: Row) -> tuple[int, int, int, int, int]:
-    return (pack_elems(list(r.a)), r.sa, pack_elems(list(r.b)), r.sb, r.expected)
-
-
-# ---- file format ----------------------------------------------------------------------------------------------
-
-def format_line(a: int, sa: int, b: int, sb: int, expected: int) -> str:
-    return f"{a:032x} {sa:02x} {b:032x} {sb:02x} {expected:08x}"
-
-
-def parse_line(line: str):
-    """Parse one line; None for blank/comment-only lines."""
-    body = line.split("#", 1)[0].strip()
-    if not body:
-        return None
-    f = body.split(" ")
-    widths = (32, 2, 32, 2, 8)
-    if len(f) != 5 or any(len(x) != w for x, w in zip(f, widths)):
-        raise ValueError(f"bad vector line: {line!r}")
-    return tuple(int(x, 16) for x in f)
-
-
-def write_vec(path, rows, header: str = "", comments: bool = False) -> None:
-    with open(path, "w", newline="\n") as fh:
-        for h in header.splitlines():
-            fh.write(f"# {h}\n".replace("#  \n", "#\n"))
-        fh.write("# <a_elems> <a_scale> <b_elems> <b_scale> <expected>  (contracts/mx_dot.md)\n")
-        for r in rows:
-            line = format_line(*row_tuple(r))
-            fh.write(f"{line}  # {r.kind}\n" if comments else line + "\n")
-
-
-def read_vec(path) -> list[tuple[int, int, int, int, int]]:
-    out = []
-    with open(path) as fh:
-        for line in fh:
-            t = parse_line(line)
-            if t is not None:
-                out.append(t)
-    return out
 
 
 # ---- helpers --------------------------------------------------------------------------------------------------
@@ -267,14 +216,15 @@ def main(argv=None) -> None:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--random", type=int, default=100000)
     ap.add_argument("--set", default="mx4", choices=("mx4", "mx8", "fp32add", "tile"),
-                    help="mx4 (default): mx_dot files; others: phase-3 sets (model/gen_vectors8.py)")
+                    help="mx4 (default): mx_dot files; others: phase-3 sets into <out>/p3/ (model/gen_vectors8.py)")
     ap.add_argument("--jobs", type=int, default=300, help="random tile jobs per format (--set tile)")
     args = ap.parse_args(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if args.set != "mx4":
-        from model import gen_vectors8
-        gen_vectors8.generate(out, args.set, args.seed, args.random, args.jobs)
+        # the FMT 0 tile corner jobs are built from the MXFP4 directed set
+        gen_vectors8.generate(out, args.set, args.seed, args.random, args.jobs,
+                              mx4_directed=directed_set() if args.set == "tile" else ())
         return
     d = directed_set()
     write_vec(out / "directed.vec", d, header="mx_dot directed vectors (model/gen_vectors.py directed_set)",
