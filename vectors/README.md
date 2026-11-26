@@ -17,7 +17,7 @@ uv run python -m model.gen_vectors --out vectors/ --seed 1 --random 100000
 
 Directed kinds: `nan_a`, `nan_b`, `nan_both` (NaN scale on either/both sides, with zero, max and mixed blocks);
 `zero_sum`, `all_neg_zero` (S = 0 by cancellation or −0 elements → +0); `overflow_pos`, `overflow_neg` (max blocks with
-scale 0xFE → ±Inf); `tie_sub_up`, `tie_sub_down` (exact ties between two subnormals, E = −150 … −163);
+scale 0xFE → ±Inf); `tie_sub_up`, `tie_sub_down` (exact ties between two subnormals, only at E = −150 … −154);
 `signed_zero` (|V| ≤ half the smallest subnormal → zero with the sign of S); `normal_exact` (e.g. S = 5, sa = sb = 127
 → 1.25); `code_pair` (every E2M1 code against every code in all 32 lanes, sa = sb = 127); `lane` (one non-zero lane
 at each position); `max_s_pos`, `max_s_neg` (|S| = 4608); `scale_pair` (all pairs of scales 0, 1, 126, 127, 128, 253,
@@ -48,7 +48,8 @@ These files live in `vectors/p3/` (`--out vectors/` writes them there). `../cont
 | `fp32_add_directed.vec` | ±0 combinations, subnormal sums, cancellation, exponent gaps 0–40, ties, overflow, Inf − Inf, NaN payloads |
 | `fp32_add_random_s1.vec` | 50 000 random pairs (25 % near-cancellation, 20 % gaps of 0–30 exponents) |
 | `tile_f{0,1,2}_directed.tvec` | Directed tile jobs, each `j` line ends with `# <kind>` |
-| `tile_f{0,1,2}_random_s1.tvec` | 300 random jobs per format, KB uniform in 1–64 (10 % KB = 32) |
+| `tile_f{0,1,2}_random_s1.tvec` | 300 random jobs per format, KB uniform in 1–64 (10 % KB = 32), then one `kb100` and one `kb1024` |
+| `tile_f{0,1,2}_corner.tvec` | KB = 1 jobs; four directed block pairs per job, on the diagonal |
 
 MXFP8 directed kinds:
 
@@ -59,19 +60,21 @@ MXFP8 directed kinds:
 - `cancel_zero`: S = 0 by cancellation.
 - `max_s`: the largest |S|, both signs.
 - `tie_even_down`, `tie_odd_up`, `tie_sticky_up`, `tie_below`, `tie_carry`: rounding inside the normal range, with S
-  wider than 24 bits, both signs.
+  wider than 24 bits, both signs. The `:top` rows put the leading one of S on the top magnitude bit of the sum
+  (bit 40 of the 42-bit E4M3 sum, bit 68 of the 70-bit E5M2 sum). E5M2 has no `:top` `tie_below`.
 - `sub_tie`, `sub_to_normal`, `neg_zero_underflow`: the subnormal range.
 - `max_fp32`, `ovf_ulp`: the largest finite value and overflow by rounding.
 - `boundary_scales`: all 64 pairs of boundary scales.
 
-Random MXFP8 kinds: as for MXFP4, plus 10 % `quant` (blocks from `quantize_block` on Gaussian data with an outlier)
-and 3 % `special` (a NaN or Inf element).
+Random MXFP8 kinds: 40 % `uniform`, 22 % `sparse`, 25 % `cancel`, 10 % `quant` (blocks from `quantize_block` on
+Gaussian data with an outlier) and 3 % `special` (a NaN or Inf element).
 
 Tile directed kinds:
 
 - `kb1`, `kb2`, `kb3`, `kb7`, `kb32`: random jobs of those lengths.
 - `k_order`, `k_order_swapped`: the same three block results in two orders, giving 0 and 1.0.
 - `neg_zero`: −0 elements, and negative block results that underflow to −0.
+- `neg_zero_first`: a −0 block result at k = 0. The fold from +0 is +0.
 - `nan_mid_k`: a NaN scale at k = 2 on A row 1.
 - `inf_then_ninf`: +Inf then −Inf across k.
 - `acc_overflow`: 2^127 + 2^127.
