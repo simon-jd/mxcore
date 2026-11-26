@@ -1,7 +1,7 @@
 [project]
 name = "mxcore"
 version = "0.1.0"
-description = "MXFP4 mx_dot unit: reference model, vectors, cocotb tests"
+description = "MXFP4/MXFP8 block dot-product units and a 4x4 mx_tile with AXI: exact reference model, vectors, cocotb/UVM tests, formal"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "cocotb>=2.0,<3",

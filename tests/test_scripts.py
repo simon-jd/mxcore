@@ -1,15 +1,31 @@
-"""Reproducibility of the scripts (independent review I2, I3)."""
+"""Reproducibility of the scripts (independent review I2, I3; refactor review M3): every toolchain pin lives in
+scripts/env.sh, docs/versions.md records the same values, setup-tools.sh installs and check-tools.sh verifies them."""
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 DIGEST = re.compile(r"openroad/orfs@sha256:([0-9a-f]{64})")
+PIN_NAMES = ("OCS_DATE", "OCS_SHA256", "VERILATOR_VERSION", "YOSYS_VERSION", "UVM_COMMIT", "UVM_EX_COMMIT",
+             "ORFS_IMAGE")
 
 
 def orfs_image():
     m = re.search(r'^ORFS_IMAGE="?(openroad/orfs@sha256:[0-9a-f]{64})"?$', (ROOT / "scripts/env.sh").read_text(), re.M)
     assert m, "scripts/env.sh must define ORFS_IMAGE=openroad/orfs@sha256:<digest>"
     return m.group(1)
+
+
+def pins(env_sh=ROOT / "scripts/env.sh") -> dict:
+    """The pins as bash sees them after sourcing env.sh."""
+    script = 'source "$1"; shift; for v in "$@"; do printf "%s=%s\\n" "$v" "${!v}"; done'
+    r = subprocess.run(["bash", "-c", script, "_", str(env_sh), *PIN_NAMES], capture_output=True, text=True,
+                       check=True)
+    return dict(line.split("=", 1) for line in r.stdout.splitlines())
 
 
 def test_synth_uses_pinned_digest():
@@ -25,3 +41,154 @@ def test_no_unpinned_orfs_anywhere():
     for p in list((ROOT / "scripts").glob("*.sh")) + list((ROOT / "tools").glob("*")) + [ROOT / "Makefile"]:
         if p.is_file():
             assert "orfs:latest" not in p.read_text(), p
+
+
+def test_makefile_phony_lists_every_target():
+    mk = (ROOT / "Makefile").read_text()
+    targets = set(re.findall(r"^([A-Za-z0-9_-]+):(?!=)", mk, re.M))
+    phony = set(re.search(r"^\.PHONY:(.*)$", mk, re.M).group(1).split())
+    assert targets == phony, f"missing from .PHONY: {targets - phony}; not targets: {phony - targets}"
+
+
+@pytest.mark.parametrize("script", sorted(p.relative_to(ROOT).as_posix() for d in ("scripts", "tools")
+                                          for p in (ROOT / d).glob("*.sh")))
+def test_shell_script_parses(script):
+    r = subprocess.run(["bash", "-n", str(ROOT / script)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
+def test_env_pins_match_versions_md():
+    p = pins()
+    assert all(p[k] for k in PIN_NAMES), p
+    doc = (ROOT / "docs/versions.md").read_text()
+    m = re.search(r"OSS CAD Suite \| release `([0-9-]+)`.*?sha256 `([0-9a-f]{64})`", doc)
+    assert m, "docs/versions.md: OSS CAD Suite row with release and sha256"
+    assert (m.group(1), m.group(2)) == (p["OCS_DATE"], p["OCS_SHA256"])
+    for k in ("UVM_COMMIT", "UVM_EX_COMMIT", "ORFS_IMAGE"):
+        assert p[k] in doc, k
+    ver = re.search(r"↳ Verilator \| `([^`]+)`", doc).group(1)
+    assert ver in p["VERILATOR_VERSION"]
+    ys = re.search(r"↳ Yosys \| `(\S+) \(git sha1 (\w+)\)`", doc)
+    assert f"Yosys {ys.group(1)} (git sha1 {ys.group(2)}," in p["YOSYS_VERSION"]
+
+
+def test_setup_takes_pins_from_env():
+    src = (ROOT / "scripts/setup-tools.sh").read_text()
+    assert re.search(r'^source "\$ROOT/scripts/env.sh"', src, re.M)
+    p = pins()
+    for k in ("OCS_DATE", "OCS_SHA256", "UVM_COMMIT", "UVM_EX_COMMIT"):
+        assert not re.search(rf"^\s*{k}=", src, re.M), f"{k} is assigned in setup-tools.sh"
+        assert p[k] not in src, f"{k}'s value is hardcoded in setup-tools.sh"
+        assert f"${k}" in src or f"${{{k}}}" in src, f"setup-tools.sh does not use {k}"
+    assert not re.search(r"\b\d{4}-\d\d-\d\d\b|\b[0-9a-f]{40,64}\b", src), "a date or hash is hardcoded"
+    assert "sha256sum -c" in src
+    assert "versions.sh" not in src
+
+
+def fake_tree(tmp_path, *scripts):
+    """tmp_path/scripts/ holds copies of env.sh and the given scripts, so .tools resolves to tmp_path/.tools."""
+    (tmp_path / "scripts").mkdir(parents=True)
+    for s in ("env.sh", *scripts):
+        shutil.copy(ROOT / "scripts" / s, tmp_path / "scripts" / s)
+    return tmp_path
+
+
+def run_script(tree, script, *args, **env):
+    return subprocess.run([shutil.which("bash"), str(tree / "scripts" / script), *args], capture_output=True,
+                          text=True, env=dict(os.environ, **env), timeout=60)
+
+
+def test_setup_dry_run_from_scratch(tmp_path):
+    """Nothing installed: the dry run names the pinned tarball and sha256 and the pinned commits, and creates
+    nothing."""
+    tree = fake_tree(tmp_path, "setup-tools.sh")
+    p = pins()
+    r = run_script(tree, "setup-tools.sh", SETUP_DRY_RUN="1", SKIP_ORFS="1")
+    assert r.returncode == 0, r.stderr
+    stamp = p["OCS_DATE"].replace("-", "")
+    assert f"releases/download/{p['OCS_DATE']}/oss-cad-suite-linux-x64-{stamp}.tgz" in r.stdout
+    assert f"would check: sha256 {p['OCS_SHA256']}" in r.stdout
+    assert f"checkout -q {p['UVM_EX_COMMIT']}" in r.stdout and f"checkout -q {p['UVM_COMMIT']}" in r.stdout
+    assert "skipped (SKIP_ORFS=1" in r.stdout
+    assert not (tree / ".tools").exists()
+
+
+def test_setup_without_docker_warns(tmp_path):
+    """No docker on PATH (and no SKIP_ORFS): the image pull is skipped with a warning, not a failure."""
+    tree = fake_tree(tmp_path / "tree", "setup-tools.sh")
+    fakebin = tmp_path / "bin"   # a PATH with only what the dry run from scratch needs
+    fakebin.mkdir()
+    (fakebin / "dirname").symlink_to(shutil.which("dirname"))
+    r = run_script(tree, "setup-tools.sh", SETUP_DRY_RUN="1", PATH=str(fakebin))
+    assert r.returncode == 0, r.stderr
+    assert "WARNING: docker not found, ORFS image not pulled" in r.stderr
+    assert "docker pull" not in r.stdout
+
+
+def test_setup_rejects_tarball_with_wrong_sha256(tmp_path):
+    """A download that does not match OCS_SHA256 is removed and never extracted (curl is faked: no network)."""
+    tree = fake_tree(tmp_path / "tree", "setup-tools.sh")
+    stamp = pins()["OCS_DATE"].replace("-", "")
+    payload = tmp_path / "payload/oss-cad-suite"
+    payload.mkdir(parents=True)
+    (payload / "VERSION").write_text(stamp)
+    tgz = tmp_path / "fake.tgz"
+    subprocess.run(["tar", "-czf", str(tgz), "-C", str(payload.parent), "oss-cad-suite"], check=True)
+    fakebin = tmp_path / "fakebin"
+    fakebin.mkdir()
+    (fakebin / "curl").write_text('#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done\n'
+                                  f'cp "{tgz}" "$out"\n')
+    (fakebin / "curl").chmod(0o755)
+    r = run_script(tree, "setup-tools.sh", SKIP_ORFS="1", PATH=f"{fakebin}:{os.environ['PATH']}")
+    assert r.returncode != 0
+    assert "does not match OCS_SHA256" in r.stderr
+    assert list((tree / ".tools").iterdir()) == []
+
+
+@pytest.mark.parametrize("version", ["20250101", None])
+def test_setup_refuses_other_release(tmp_path, version):
+    """An existing suite from another release (or with no VERSION file) stops the script and is left in place."""
+    tree = fake_tree(tmp_path, "setup-tools.sh")
+    ocs = tree / ".tools/oss-cad-suite"
+    (ocs / "bin").mkdir(parents=True)
+    if version:
+        (ocs / "VERSION").write_text(version)
+    r = run_script(tree, "setup-tools.sh", SKIP_ORFS="1")
+    assert r.returncode != 0
+    assert f"OCS_DATE={pins()['OCS_DATE']}" in r.stderr and "does not remove" in r.stderr
+    assert ocs.is_dir() and sorted(p.name for p in tree.joinpath(".tools").iterdir()) == ["oss-cad-suite"]
+
+
+def fake_suite(tree, verilator, yosys, stamp):
+    b = tree / ".tools/oss-cad-suite/bin"
+    b.mkdir(parents=True)
+    (tree / ".tools/oss-cad-suite/VERSION").write_text(stamp)
+    for name, out in (("verilator", verilator), ("yosys", yosys)):
+        (b / name).write_text(f"#!/bin/sh\necho '{out}'\n")
+        (b / name).chmod(0o755)
+
+
+def test_check_tools_versions(tmp_path):
+    p = pins()
+    stamp = p["OCS_DATE"].replace("-", "")
+    good = fake_tree(tmp_path / "good", "check-tools.sh")
+    fake_suite(good, p["VERILATOR_VERSION"], p["YOSYS_VERSION"], stamp)
+    r = run_script(good, "check-tools.sh", "versions")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "versions: OK" in r.stdout
+
+    bad = fake_tree(tmp_path / "bad", "check-tools.sh")
+    fake_suite(bad, "Verilator 5.040 2025-08-30 rev v5.040", p["YOSYS_VERSION"], stamp)
+    r = run_script(bad, "check-tools.sh", "versions")
+    assert r.returncode != 0
+    assert "verilator --version: got 'Verilator 5.040" in r.stdout and "MISMATCH" in r.stderr
+    assert run_script(bad, "check-tools.sh", "sby").returncode != 0, "sby mode checks the versions first"
+
+
+@pytest.mark.skipif(not (ROOT / ".tools/oss-cad-suite").exists(), reason="toolchain not installed (setup-tools.sh)")
+def test_installed_tools_match_pins():
+    r = run_script(ROOT, "check-tools.sh", "versions")
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = run_script(ROOT, "setup-tools.sh", SETUP_DRY_RUN="1", SKIP_ORFS="1")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.count("up to date") == 3 and "would run" not in r.stdout, r.stdout

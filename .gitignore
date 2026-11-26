@@ -1,7 +1,7 @@
-.tools/
+.tools
 build/
 out/
-.venv/
+.venv
 *.vcd
 *.fst
 __pycache__/
@@ -9,3 +9,4 @@ __pycache__/
 results.xml
 sim_build/
 obj_dir/
+coverage.dat
