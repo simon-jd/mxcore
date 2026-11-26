@@ -24,6 +24,8 @@
 //   p_busy / p_pend_ghost / p_out_pending
 //                      BUSY and the pend count, checked against ghost registers updated from take/last/job_sent/
 //                      c_v only. OUT_PENDING is pend != 0, including the reseed on SOFT_RESET.
+//   p_step_in_job      step stays <= the latched K-1. This is what makes p_busy k-inductive: a free step of
+//                      1023 with kb_q 0 wraps on take and clears BUSY while the ghost sets it. Unreachable.
 
 module mx_csr_props (
   input logic        clk,
@@ -103,7 +105,7 @@ module mx_tile_axi_props (
   input logic        m_axis_c_tvalid, m_axis_c_tready, m_axis_c_tlast,
   input logic [31:0] m_axis_c_tdata,
   input logic        take, last, t_out_valid, c_v, beat_hs, job_sent,
-  input logic [9:0]  step,
+  input logic [9:0]  step, kb_q,
   input logic [3:0]  beat,
   input logic [31:0] jobs,
   input logic        busy, out_pending,
@@ -178,6 +180,9 @@ module mx_tile_axi_props (
       assert (!t_out_valid && jobs == 32'd0);
     if (past_run && rst_n) p_jobs_step: assert (jobs == (past_sent ? past_jobs + 32'd1 : past_jobs));
     if (seen_reset && aresetn) begin
+      // Unsigned step <= kb_q. step == 0 holds for any kb_q, and a running job stops at the latched K-1, so it
+      // never wraps the 10-bit counter. Assumed by k-induction of p_busy.
+      p_step_in_job: assert (step <= kb_q);
       p_busy: assert (busy == busy_g);
       p_pend_ghost: assert (pend == pend_g);
       p_out_pending: assert (out_pending == (pend_g != 11'd0));
