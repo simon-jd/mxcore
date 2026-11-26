@@ -103,6 +103,22 @@ def test_regress_clone_detaches_at_invoking_head():
     assert_regress_clone_is_invoking_head((ROOT / "scripts/regress.sh").read_text())
 
 
+def test_negative_regress_fixture_comment_says_they_are_rejected():
+    """The comment on the tautology and copied-sha fixtures must match the checker: those scripts
+    are rejected, because neither reads the clone HEAD."""
+    src = (ROOT / "tests/test_scripts.py").read_text()
+    head = src.split("_REGRESS_HEAD_TAUTOLOGY", 1)[0]
+    lines = []
+    for line in reversed(head.splitlines()):
+        if line.startswith("#"):
+            lines.append(line)
+        elif lines:
+            break
+    comment = "\n".join(reversed(lines))
+    assert "satisfy" not in comment
+    assert "reject" in comment
+
+
 def test_regress_head_check_rejects_a_sha_not_read_from_the_clone():
     """The mismatch test must read `git rev-parse HEAD` in the clone. A tautology and a copied invoking
     sha are not that read."""
