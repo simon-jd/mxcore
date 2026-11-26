@@ -84,8 +84,8 @@ def _regress_head_script(middle: str) -> str:
     )
 
 
-# A comparison that never reads the clone, and one that copies the invoking sha. Both satisfy the
-# check above; they must not.
+# A comparison that never reads the clone, and one that copies the invoking sha. Neither has a
+# clone rev-parse, so the checker rejects both.
 _REGRESS_HEAD_TAUTOLOGY = _regress_head_script(
     'if [ "$HEAD_SHA" != "$HEAD_SHA" ]; then\n  exit 1\nfi\n')
 _REGRESS_HEAD_COPIED = _regress_head_script(
