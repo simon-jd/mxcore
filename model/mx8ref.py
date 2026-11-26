@@ -1,6 +1,7 @@
 """Exact reference model for MXFP8 (E4M3, E5M2) block dot products and MX conversion, per contracts/mx_tile.md
 sections 1-3. Integers and fractions.Fraction only; no floating point (floats are accepted as conversion input and
 converted exactly)."""
+import math
 from fractions import Fraction
 
 from model.mxref import NAN_BITS, POS_INF, decode_e2m1, round_to_fp32_bits
@@ -143,10 +144,12 @@ def ulp(fmt: int, mag: Fraction) -> Fraction:
 
 def encode(fmt: int, x, saturate: bool = True) -> int:
     """Round x (Fraction or float) to the nearest element code, ties to even. Overflow: saturate to ±max normal, or
-    (saturate=False) E4M3 -> NaN, E5M2 -> ±Inf; E2M1 always saturates."""
+    (saturate=False) E4M3 -> NaN, E5M2 -> ±Inf; E2M1 always saturates. The sign is kept, also for -0.0 and for
+    negative values that round to zero."""
+    neg = math.copysign(1, x) < 0 if isinstance(x, float) else x < 0   # Fraction(-0.0) == 0 would lose the sign
     x = Fraction(x)
     sbit = 1 << (3 if fmt == FMT_E2M1 else 7)
-    s = sbit if x < 0 else 0
+    s = sbit if neg else 0
     mag = abs(x)
     g = _GRIDS[fmt]
     top_v, top_c = g[-1]
@@ -175,8 +178,7 @@ def quantize_block(fmt: int, xs, saturate: bool = True) -> tuple[list[int], int]
             return [0] * N_ELEMS, 0xFF
     fx = [Fraction(x) for x in xs]
     amax = max(abs(x) for x in fx)
-    if amax == 0:
-        return [0] * N_ELEMS, 127
-    scale = min(max(_floor_log2(amax) - EMAX[fmt] + 127, 0), 254)
+    scale = 127 if amax == 0 else min(max(_floor_log2(amax) - EMAX[fmt] + 127, 0), 254)
     step = Fraction(2) ** (scale - 127)
-    return [encode(fmt, x / step, saturate) for x in fx], scale
+    # a zero element goes to encode as given, so a -0.0 keeps its sign
+    return [encode(fmt, x if f == 0 else f / step, saturate) for x, f in zip(xs, fx)], scale
