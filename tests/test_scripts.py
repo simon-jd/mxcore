@@ -50,6 +50,29 @@ def test_makefile_phony_lists_every_target():
     assert targets == phony, f"missing from .PHONY: {targets - phony}; not targets: {phony - targets}"
 
 
+def test_regress_clone_detaches_at_invoking_head():
+    """The clean clone is the invoking checkout's HEAD.
+
+    git clone of a linked worktree checks out the main repository's HEAD, not the worktree's, so regress.sh
+    records the invoking sha, runs `git checkout --detach` of that sha in the clone, and exits 1 if the
+    clone's HEAD still differs.
+    """
+    src = (ROOT / "scripts/regress.sh").read_text()
+    clone_at = src.index('git clone -q "$ROOT" "$C/mxcore"')
+    before, after = src[:clone_at], src[clone_at:]
+    recorded = re.search(r'^([A-Za-z_][A-Za-z0-9_]*)="\$\(git -C "\$ROOT" rev-parse HEAD\)"', before, re.M)
+    assert recorded, "regress.sh must record the invoking HEAD sha before cloning"
+    sha = recorded.group(1)
+    detach = re.search(rf'^git -C "\$C/mxcore" checkout --detach "\${sha}"', after, re.M)
+    assert detach, f"regress.sh must `git checkout --detach` the recorded sha ({sha}) in the clone"
+    tail = after[detach.end():]
+    compared = re.search(rf'^if \[ "\$([A-Za-z_][A-Za-z0-9_]*)" != "\${sha}" \]; then$', tail, re.M)
+    assert compared, "regress.sh must fail when the clone HEAD differs from the invoking HEAD"
+    body = tail[compared.end():]
+    fi = body.find("\nfi")
+    assert fi != -1 and re.search(r"^\s*exit 1\s*$", body[:fi], re.M), "a HEAD mismatch must exit 1"
+
+
 @pytest.mark.parametrize("script", sorted(p.relative_to(ROOT).as_posix() for d in ("scripts", "tools")
                                           for p in (ROOT / d).glob("*.sh")))
 def test_shell_script_parses(script):
