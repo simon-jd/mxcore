@@ -541,6 +541,8 @@ async def test_csr_reset_after_write(dut):
     j = next(j for j in jobs("directed") if j.kb == 1)
     env = Env(dut, p_ready=1.0)
     await env.start()
+    assert await env.lite.write(ERR, 3) == OKAY                        # W1C, so the later check does not depend on reset init
+    assert await env.rd(ERR) == 0
     await env.job(j, tl_a=lambda k: 0)                                 # KB=1, A TLAST missing: ERR[0], job completes
     await env.wait_beats(16)
     assert await env.rd(ERR) == 1
