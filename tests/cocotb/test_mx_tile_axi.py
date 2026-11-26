@@ -389,6 +389,56 @@ async def test_soft_reset_pulse_tlast(dut):
 
 
 @cocotb.test()
+async def test_soft_reset_streaming(dut):
+    """I2 Reproduce: SOFT_RESET after 5 of 16 C beats, with TREADY high, so a non-16th beat transfers in the
+    pulse and the packet continues through TLAST. JOBS counts that packet when its 16th beat goes afterwards."""
+    rs = [j for j in jobs("random_s1") if 2 <= j.kb <= 6]
+    job, job2 = rs[0], rs[1]
+    env = Env(dut, p_ready=1.0, seed=23)
+    await env.start()
+    pulse = {}
+
+    async def watch_pulse():
+        while True:
+            await RisingEdge(env.clk)
+            await ReadOnly()
+            if int(dut.soft_reset.value) == 1:
+                pulse["v"] = int(dut.m_axis_c_tvalid.value)
+                pulse["r"] = int(dut.m_axis_c_tready.value)
+                pulse["beat"] = int(dut.beat.value)
+                return
+
+    cocotb.start_soon(watch_pulse())
+    await env.job(job)
+    for _ in range(200):
+        if len(env.c.beats) >= 5:
+            break
+        await RisingEdge(env.clk)
+    assert len(env.c.beats) >= 5, f"packet did not present 5 beats, got {len(env.c.beats)}"
+    assert await env.lite.write(CTRL, 2) == OKAY
+    for _ in range(20):
+        if pulse:
+            break
+        await RisingEdge(env.clk)
+    assert pulse, "SOFT_RESET pulse was not observed"
+    assert pulse["v"] == 1 and pulse["r"] == 1 and pulse["beat"] != 15, (
+        f"pulse was not a non-16th beat with TREADY high: TVALID={pulse['v']} TREADY={pulse['r']} beat={pulse['beat']}")
+    dut._log.info("SOFT_RESET streaming: TVALID=%d TREADY=%d beat=%d in the pulse cycle (TVALID=1, TREADY=1 and beat != 15)",
+                  pulse["v"], pulse["r"], pulse["beat"])
+    await env.wait_beats(16)
+    env.check([job])
+    assert not env.c.errors, env.c.errors[:3]
+    assert await env.rd(JOBS) == 1
+    assert await env.rd(STATUS) == 0
+    assert await env.rd(CTRL) == 0
+    assert await env.lite.write(CTRL, 1) == OKAY
+    await env.job(job2)
+    await env.wait_beats(32)
+    env.check([job, job2])
+    assert await env.rd(JOBS) == 2
+
+
+@cocotb.test()
 async def test_aresetn_gates_valid(dut):
     """I1: TVALID, BVALID and RVALID are low while aresetn is low, before the resetting edge, and a C beat does
     not transfer. Gating with the datapath reset would also kill a SOFT_RESET packet; aresetn is the only reset."""
