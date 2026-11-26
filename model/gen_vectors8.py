@@ -9,7 +9,7 @@ from pathlib import Path
 from model import mx8ref as m8
 from model import tileref
 from model.mxref import BOUNDARY_SCALES
-from model.vecio import NAME, Job, Row, write_add, write_tvec, write_vec8
+from model.vecio import NAME, P3_DIR, Job, Row, write_add, write_tvec, write_vec8
 
 ONE = {0: 2, 1: 0x38, 2: 0x3C}            # code of 1.0
 MAXC = {0: 7, 1: 0x7E, 2: 0x7B}           # largest finite positive code
@@ -380,9 +380,12 @@ def random_tile(fmt, seed, n):
 # ---- CLI glue --------------------------------------------------------------------------------------------------
 
 def generate(out: Path, which: str, seed: int, n_random: int, n_jobs: int, mx4_directed=()) -> None:
-    """Write the files of one set. mx4_directed: the MXFP4 directed rows (gen_vectors.directed_set()), needed for the
-    FMT 0 corner jobs of the tile set."""
+    """Write the files of one set into <out>/p3/ (vectors/*.vec are MXFP4 files only: ../contracts/mx_dot.md).
+    mx4_directed: the MXFP4 directed rows (gen_vectors.directed_set()), needed for the FMT 0 corner jobs of the tile
+    set."""
     src = "model/gen_vectors8.py"
+    out = Path(out) / P3_DIR
+    out.mkdir(parents=True, exist_ok=True)
     if which == "mx8":
         for fmt in (1, 2):
             d = directed8(fmt)

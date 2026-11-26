@@ -12,6 +12,7 @@ from model import mx8ref as m8
 
 ROOT = Path(__file__).resolve().parents[1]
 VEC = ROOT / "vectors"
+P3 = VEC / vecio.P3_DIR   # the phase-3 files (contracts/mx_tile.md section 6)
 NEW_VEC8 = ["e4m3_directed.vec", "e4m3_random_s1.vec", "e5m2_directed.vec", "e5m2_random_s1.vec"]
 NEW_ADD = ["fp32_add_directed.vec", "fp32_add_random_s1.vec"]
 NEW_TILE = [f"tile_f{f}_{k}.tvec" for f in (0, 1, 2) for k in ("directed", "random_s1", "corner")]
@@ -162,7 +163,7 @@ def test_tile_directed_kinds(fmt):
 
 @pytest.mark.parametrize("name", NEW_VEC8 + NEW_ADD + NEW_TILE)
 def test_committed_files_recheck(name):
-    path = VEC / name
+    path = P3 / name
     assert path.exists(), f"{name} missing: run make vectors"
     rng = random.Random(name)
     if name in NEW_VEC8:
@@ -188,8 +189,8 @@ def test_committed_files_recheck(name):
 def test_corner_diagonal_is_block_vectors(fmt):
     """PE(i,i) of corner job n computes block pair 4n+i of the committed block-vector file; KB=1 folds from +0, so
     the expected word is the block result with -0 turned into +0."""
-    blocks = vecio.read_vec(VEC / "directed.vec") if fmt == 0 else vecio.read_vec8(VEC / f"{vecio.NAME[fmt]}_directed.vec")
-    jobs = vecio.read_tvec(VEC / f"tile_f{fmt}_corner.tvec")
+    blocks = vecio.read_vec(VEC / "directed.vec") if fmt == 0 else vecio.read_vec8(P3 / f"{vecio.NAME[fmt]}_directed.vec")
+    jobs = vecio.read_tvec(P3 / f"tile_f{fmt}_corner.tvec")
     assert len(jobs) == (len(blocks) + 3) // 4
     for n, j in enumerate(jobs):
         assert j.kb == 1
@@ -199,5 +200,5 @@ def test_corner_diagonal_is_block_vectors(fmt):
 
 
 def test_vector_budget():
-    total = sum(p.stat().st_size for p in VEC.iterdir() if p.is_file())
+    total = sum(p.stat().st_size for p in VEC.rglob("*") if p.is_file())
     assert total <= 40 * 1024 * 1024

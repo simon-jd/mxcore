@@ -14,7 +14,7 @@ from model.vecio import NAME, read_vec8  # noqa: E402
 from test_mx_dot import Bench  # noqa: E402  (the class only; its tests are not collected here)
 
 FMT = int(os.environ.get("FMT", "1"))
-VEC = ROOT / "vectors"
+VEC = ROOT / "vectors" / "p3"
 
 
 def vecs(kind):

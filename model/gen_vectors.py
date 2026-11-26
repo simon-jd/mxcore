@@ -2,6 +2,7 @@
 
 Usage: uv run python -m model.gen_vectors --out vectors/ --seed 1 --random 100000
 Writes <out>/directed.vec and <out>/random_s<seed>.vec in the format of contracts/mx_dot.md.
+--set mx8|fp32add|tile writes the phase-3 sets into <out>/p3/ instead (model/gen_vectors8.py).
 """
 import argparse
 import random
@@ -215,7 +216,7 @@ def main(argv=None) -> None:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--random", type=int, default=100000)
     ap.add_argument("--set", default="mx4", choices=("mx4", "mx8", "fp32add", "tile"),
-                    help="mx4 (default): mx_dot files; others: phase-3 sets (model/gen_vectors8.py)")
+                    help="mx4 (default): mx_dot files; others: phase-3 sets into <out>/p3/ (model/gen_vectors8.py)")
     ap.add_argument("--jobs", type=int, default=300, help="random tile jobs per format (--set tile)")
     args = ap.parse_args(argv)
     out = Path(args.out)

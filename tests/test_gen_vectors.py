@@ -113,5 +113,6 @@ def test_top_level_vec_files_are_mxfp4():
 
 
 def test_committed_size():
-    total = sum(p.stat().st_size for p in (ROOT / "vectors").glob("*.vec"))
+    """All .vec files, including the phase-3 ones in vectors/p3/ (test_vector_budget adds the .tvec files)."""
+    total = sum(p.stat().st_size for p in (ROOT / "vectors").rglob("*.vec"))
     assert total <= 20 * 1024 * 1024

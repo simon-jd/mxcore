@@ -1,5 +1,5 @@
 """cocotb tests for rtl/fp32_add.sv (combinational, z = fp32_add_rne(x, y), contracts/mx_tile.md section 4).
-Expected values come only from vectors/fp32_add_*.vec."""
+Expected values come only from vectors/p3/fp32_add_*.vec."""
 import sys
 from pathlib import Path
 
@@ -12,7 +12,7 @@ from model.vecio import read_add  # noqa: E402
 
 
 async def run(dut, name):
-    v = read_add(ROOT / "vectors" / name)
+    v = read_add(ROOT / "vectors" / "p3" / name)
     bad = []
     for x, y, z in v:
         dut.x.value = x

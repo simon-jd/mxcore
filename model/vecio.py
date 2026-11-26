@@ -3,10 +3,14 @@
 One formatter and one width-checked parser for the hex fields of a line, one comment-aware line iterator, and a
 reader and a writer per format:
 
-- MXFP4 block pairs (`directed.vec`, `random_s*.vec`): `<a: 32 hex> <sa: 2> <b: 32> <sb: 2> <expected: 8>`
-- MXFP8 block pairs (`e4m3_*.vec`, `e5m2_*.vec`): the same with 64-hex element fields
-- fp32_add (`fp32_add_*.vec`): `<x: 8> <y: 8> <z: 8>`
-- tile jobs (`tile_f<FMT>_*.tvec`): `j <KB>`, KB lines `k <a0> <sa0> .. <b3> <sb3>`, then `c <C00> .. <C33>`
+- MXFP4 block pairs (`vectors/directed.vec`, `vectors/random_s*.vec`):
+  `<a: 32 hex> <sa: 2> <b: 32> <sb: 2> <expected: 8>`
+- MXFP8 block pairs (`vectors/p3/e4m3_*.vec`, `vectors/p3/e5m2_*.vec`): the same with 64-hex element fields
+- fp32_add (`vectors/p3/fp32_add_*.vec`): `<x: 8> <y: 8> <z: 8>`
+- tile jobs (`vectors/p3/tile_f<FMT>_*.tvec`): `j <KB>`, KB lines `k <a0> <sa0> .. <b3> <sb3>`, then
+  `c <C00> .. <C33>`
+
+Only MXFP4 files sit directly in vectors/: ../contracts/mx_dot.md defines every vectors/*.vec as one.
 
 Fields are lowercase hex separated by one space. `#` starts a comment; blank and comment-only lines are skipped
 wherever they appear, also between the lines of a tile job (as the SV reader in uvm/tile/mx_tile_pkg.sv does).
@@ -17,6 +21,7 @@ from string import hexdigits
 from model.mx8ref import pack8, unpack8
 from model.mxref import pack_elems, unpack_elems
 
+P3_DIR = "p3"                             # the phase-3 files live in vectors/p3/ (contracts/mx_tile.md section 6)
 NAME = {1: "e4m3", 2: "e5m2"}             # MXFP8 block-pair file prefix per FMT
 ELEM_HEX = {0: 32, 1: 64, 2: 64}          # hex digits of one 32-element block per FMT
 VEC4 = (32, 2, 32, 2, 8)

@@ -1,5 +1,5 @@
 """cocotb tests for rtl/mx_tile.sv (contracts/mx_tile.md section 5), FMT from the environment (0, 1, 2).
-Expected C values come only from vectors/tile_f<FMT>_*.tvec."""
+Expected C values come only from vectors/p3/tile_f<FMT>_*.tvec."""
 import os
 import random
 import sys
@@ -22,7 +22,7 @@ BW = EW + 8
 
 
 def jobs(kind):
-    return read_tvec(ROOT / "vectors" / f"tile_f{FMT}_{kind}.tvec")
+    return read_tvec(ROOT / "vectors" / "p3" / f"tile_f{FMT}_{kind}.tvec")
 
 
 def bus(blocks):
