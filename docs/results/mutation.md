@@ -123,3 +123,95 @@ helper assertions had fired there. The scoreboard tests still catch it.
 ## Missed mutants
 
 None.
+
+# Phase 3: MXFP8, tile and AXI (Task 20)
+
+Phase-3 results produced at commit `b13bc3035a5d` by `make mutation-p3 FMT=0`, `FMT=1` and `FMT=2`
+(`tools/mutation_p3.sh`), with the same tools as above.
+
+Each `mutants/p3_*.patch` header names the FMT values it applies to; the runner skips the others.
+For every mutant, the runner applies the patch to a fresh `git archive` copy under `build/mut_p3_f<FMT>/<name>/`. It then runs:
+- the cocotb suites for that FMT (`dot8` for FMT 1 and 2, `fp32_add`, `tile`, `axi`), with the bound assertions active;
+- the UVM tile tests (seed 1);
+- the formal tile prove task, where one exists for that FMT.
+
+`tools/mut_classify_p3.py` applies the same verdict rules as phase 2.
+The rows below are copied from `build/mut_p3_f<FMT>/summary.md`, with an FMT column added.
+A formal entry of `n/a` means the mutated file is replaced in the formal model (the fp32_add accumulator becomes an XOR with stubbed PEs).
+
+## Bugs
+
+| mutant | FMT | bug |
+|---|---|---|
+| p3_add_ftz | 0, 1, 2 | fp32_add flushes subnormal results to zero |
+| p3_add_tie_away | 0, 1, 2 | fp32_add rounds ties away from zero |
+| p3_axi_c_data_moves | 0, 1, 2 | m_axis_c TDATA shows the next word while TREADY is low |
+| p3_axi_join_a_only | 0, 1, 2 | stream join takes A without waiting for B TVALID |
+| p3_axi_kb_unlatched | 0, 1, 2 | KMINUS1 not latched per job (a write mid-job reframes the job) |
+| p3_csr_err_w1s | 0, 1, 2 | ERR is write-1-to-set instead of write-1-to-clear |
+| p3_dot8_no_sticky | 1, 2 | sticky bit dropped when the result is normal (ties-to-even on inexact halves) |
+| p3_e4m3_7e_nan | 1 | E4M3 0x7E (448) decoded as NaN |
+| p3_e5m2_acc64 | 2 | E5M2 block sum S kept in 64 bits instead of 70 (large sums wrap) |
+| p3_e5m2_inf_zero | 2 | E5M2 Inf times 0 gives Inf instead of NaN |
+| p3_e5m2_opp_inf | 2 | Inf products of both signs give +Inf instead of NaN |
+| p3_pe_acc_neg0 | 0, 1, 2 | accumulator starts from the first block result instead of +0 (a -0 result survives) |
+| p3_tile_transpose | 0, 1, 2 | PE (i, j) reads B slot i instead of j (C transposed) |
+
+### FMT=0: 8/8 caught
+
+| mutant | FMT | result | cocotb failures | UVM failures | formal failures |
+|---|---|---|---|---|---|
+| p3_add_ftz | 0 | caught | fp32_add:test_directed fp32_add:test_random tile_f0:test_tile_directed axi_f0:test_jobs_directed | tile_directed_test tile_corner_test | none |
+| p3_add_tie_away | 0 | caught | fp32_add:test_directed fp32_add:test_random tile_f0:test_latency tile_f0:test_tile_directed tile_f0:test_tile_random_backpressure tile_f0:test_tile_back_to_back tile_f0:test_tile_reset_midjob axi_f0:test_latency axi_f0:test_jobs_directed axi_f0:test_stream_skew axi_f0:test_backpressure axi_f0:test_kminus1_latched axi_f0:test_tlast_error axi_f0:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test | none |
+| p3_axi_c_data_moves | 0 | caught | axi_f0:test_backpressure axi_f0:test_enable_gating axi_f0:test_kminus1_latched axi_f0:test_tlast_error axi_f0:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test tile_corner_test | tile_prove_f0 tile_bmc_f0 |
+| p3_axi_join_a_only | 0 | caught | axi_f0:test_stream_skew axi_f0:test_backpressure axi_f0:test_enable_gating axi_f0:test_kminus1_latched axi_f0:test_tlast_error axi_f0:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test | tile_prove_f0 tile_bmc_f0 |
+| p3_axi_kb_unlatched | 0 | caught | axi_f0:test_kminus1_latched | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test | none |
+| p3_csr_err_w1s | 0 | caught | axi_f0:test_csr_rw_and_strobes axi_f0:test_tlast_error | tile_err_test | none |
+| p3_pe_acc_neg0 | 0 | caught | none | tile_corner_test | none |
+| p3_tile_transpose | 0 | caught | tile_f0:test_latency tile_f0:test_tile_directed tile_f0:test_tile_random_backpressure tile_f0:test_tile_back_to_back tile_f0:test_tile_reset_midjob axi_f0:test_latency axi_f0:test_jobs_directed axi_f0:test_stream_skew axi_f0:test_backpressure axi_f0:test_enable_gating axi_f0:test_kminus1_latched axi_f0:test_tlast_error axi_f0:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test tile_corner_test | none |
+
+### FMT=1: 10/10 caught
+
+| mutant | FMT | result | cocotb failures | UVM failures | formal failures |
+|---|---|---|---|---|---|
+| p3_add_ftz | 1 | caught | fp32_add:test_directed fp32_add:test_random tile_f1:test_tile_directed axi_f1:test_jobs_directed | tile_directed_test tile_corner_test | n/a |
+| p3_add_tie_away | 1 | caught | fp32_add:test_directed fp32_add:test_random tile_f1:test_tile_directed tile_f1:test_tile_random_backpressure tile_f1:test_tile_back_to_back tile_f1:test_tile_reset_midjob axi_f1:test_jobs_directed axi_f1:test_stream_skew axi_f1:test_backpressure axi_f1:test_enable_gating axi_f1:test_kminus1_latched axi_f1:test_tlast_error axi_f1:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test | n/a |
+| p3_axi_c_data_moves | 1 | caught | axi_f1:test_backpressure axi_f1:test_enable_gating axi_f1:test_kminus1_latched axi_f1:test_tlast_error axi_f1:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test tile_corner_test | tile_prove_f1 |
+| p3_axi_join_a_only | 1 | caught | axi_f1:test_stream_skew axi_f1:test_backpressure axi_f1:test_enable_gating axi_f1:test_kminus1_latched axi_f1:test_tlast_error axi_f1:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test | tile_prove_f1 |
+| p3_axi_kb_unlatched | 1 | caught | axi_f1:test_kminus1_latched | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test | none |
+| p3_csr_err_w1s | 1 | caught | axi_f1:test_csr_rw_and_strobes axi_f1:test_tlast_error | tile_err_test | none |
+| p3_dot8_no_sticky | 1 | caught | dot8_f1:test_directed dot8_f1:test_random_backpressure tile_f1:test_latency tile_f1:test_tile_directed tile_f1:test_tile_random_backpressure tile_f1:test_tile_back_to_back tile_f1:test_tile_reset_midjob axi_f1:test_latency axi_f1:test_jobs_directed axi_f1:test_stream_skew axi_f1:test_backpressure axi_f1:test_enable_gating axi_f1:test_kminus1_latched axi_f1:test_tlast_error axi_f1:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test tile_corner_test | none |
+| p3_e4m3_7e_nan | 1 | caught | dot8_f1:test_directed dot8_f1:test_random_backpressure tile_f1:test_latency tile_f1:test_tile_directed tile_f1:test_tile_random_backpressure tile_f1:test_tile_back_to_back tile_f1:test_tile_reset_midjob axi_f1:test_latency axi_f1:test_jobs_directed axi_f1:test_stream_skew axi_f1:test_backpressure axi_f1:test_enable_gating axi_f1:test_kminus1_latched axi_f1:test_tlast_error axi_f1:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test tile_corner_test | none |
+| p3_pe_acc_neg0 | 1 | caught | none | tile_corner_test | none |
+| p3_tile_transpose | 1 | caught | tile_f1:test_latency tile_f1:test_tile_directed tile_f1:test_tile_random_backpressure tile_f1:test_tile_back_to_back tile_f1:test_tile_reset_midjob axi_f1:test_latency axi_f1:test_jobs_directed axi_f1:test_stream_skew axi_f1:test_backpressure axi_f1:test_enable_gating axi_f1:test_kminus1_latched axi_f1:test_tlast_error axi_f1:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test tile_corner_test | none |
+
+### FMT=2: 12/12 caught
+
+| mutant | FMT | result | cocotb failures | UVM failures | formal failures |
+|---|---|---|---|---|---|
+| p3_add_ftz | 2 | caught | fp32_add:test_directed fp32_add:test_random tile_f2:test_tile_directed axi_f2:test_jobs_directed | tile_directed_test tile_corner_test | n/a |
+| p3_add_tie_away | 2 | caught | fp32_add:test_directed fp32_add:test_random tile_f2:test_tile_directed tile_f2:test_tile_random_backpressure tile_f2:test_tile_back_to_back tile_f2:test_tile_reset_midjob axi_f2:test_jobs_directed axi_f2:test_stream_skew axi_f2:test_backpressure axi_f2:test_enable_gating axi_f2:test_tlast_error | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test | n/a |
+| p3_axi_c_data_moves | 2 | caught | axi_f2:test_backpressure axi_f2:test_enable_gating axi_f2:test_kminus1_latched axi_f2:test_tlast_error axi_f2:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test tile_corner_test | n/a |
+| p3_axi_join_a_only | 2 | caught | axi_f2:test_stream_skew axi_f2:test_backpressure axi_f2:test_enable_gating axi_f2:test_kminus1_latched axi_f2:test_tlast_error axi_f2:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test | n/a |
+| p3_axi_kb_unlatched | 2 | caught | axi_f2:test_kminus1_latched | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test | n/a |
+| p3_csr_err_w1s | 2 | caught | axi_f2:test_csr_rw_and_strobes axi_f2:test_tlast_error | tile_err_test | n/a |
+| p3_dot8_no_sticky | 2 | caught | dot8_f2:test_directed dot8_f2:test_random_backpressure tile_f2:test_latency tile_f2:test_tile_directed tile_f2:test_tile_random_backpressure tile_f2:test_tile_back_to_back tile_f2:test_tile_reset_midjob axi_f2:test_latency axi_f2:test_jobs_directed axi_f2:test_stream_skew axi_f2:test_backpressure axi_f2:test_enable_gating axi_f2:test_kminus1_latched axi_f2:test_tlast_error axi_f2:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test tile_corner_test | none |
+| p3_e5m2_acc64 | 2 | caught | dot8_f2:test_directed dot8_f2:test_random_backpressure tile_f2:test_latency tile_f2:test_tile_directed tile_f2:test_tile_random_backpressure tile_f2:test_tile_back_to_back tile_f2:test_tile_reset_midjob axi_f2:test_latency axi_f2:test_jobs_directed axi_f2:test_stream_skew axi_f2:test_backpressure axi_f2:test_enable_gating axi_f2:test_kminus1_latched axi_f2:test_tlast_error | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test tile_corner_test | none |
+| p3_e5m2_inf_zero | 2 | caught | dot8_f2:test_directed tile_f2:test_tile_random_backpressure tile_f2:test_tile_back_to_back axi_f2:test_stream_skew | tile_random_test tile_backpressure_test tile_reset_test tile_corner_test | none |
+| p3_e5m2_opp_inf | 2 | caught | dot8_f2:test_directed | tile_corner_test | none |
+| p3_pe_acc_neg0 | 2 | caught | none | tile_corner_test | n/a |
+| p3_tile_transpose | 2 | caught | tile_f2:test_latency tile_f2:test_tile_directed tile_f2:test_tile_random_backpressure tile_f2:test_tile_back_to_back tile_f2:test_tile_reset_midjob axi_f2:test_latency axi_f2:test_jobs_directed axi_f2:test_stream_skew axi_f2:test_backpressure axi_f2:test_enable_gating axi_f2:test_kminus1_latched axi_f2:test_tlast_error axi_f2:test_soft_reset_midjob | tile_directed_test tile_random_test tile_backpressure_test tile_reset_test tile_err_test tile_corner_test | n/a |
+
+## Phase-3 notes
+
+- **All mutants are caught on every FMT they target, and every baseline is clean.**
+  The totals are 8/8 (FMT 0), 10/10 (FMT 1) and 12/12 (FMT 2).
+- **`p3_csr_err_w1s` is caught by UVM `tile_err_test`, which now reads `ERR`.**
+  An earlier run of this mutant missed in UVM, and that miss exposed a vacuous test:
+  the test compared the register model's mirror of a volatile register with itself.
+  It now reads the register through the bus and checks the expected value (commit `0236f6b`).
+- **`p3_pe_acc_neg0` is caught only by UVM `tile_corner_test`.** Its directed corner blocks (`gen_vectors8.py corner_tile`)
+  include a block whose sum is −0, which is the coverage bin `acc.neg_zero_block`. The cocotb random suites never hit that case.
+- **The results were rerun after mx_dot8 was pipelined to 3 stages (Task 21, `b13bc30`).**
+  The patches were regenerated against the new RTL with `make mutants-p3`.
+  `tests/test_mutants.py` fails if the phase-3 RTL, the properties, the patches or the runner change after the commit named above.

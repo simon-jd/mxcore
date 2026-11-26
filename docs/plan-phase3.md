@@ -288,7 +288,7 @@ mx_dot8), `formal/mx_tile.sby`, `docs/results/formal_p3.md`.
 (≥ 10), `tools/mutation.sh` (target-aware: which make targets run for a mutant of each file),
 `docs/results/mutation.md` (new section, produced-at commit; `tests/test_mutants.py` extended).
 
-- [ ] Mutants:
+- [x] Mutants:
   - E4M3 0x7E treated as NaN;
   - E5M2 Inf·0 gives Inf;
   - opposite Infs give +Inf;
@@ -302,9 +302,9 @@ mx_dot8), `formal/mx_tile.sby`, `docs/results/formal_p3.md`.
   - `m_axis_c` TDATA advances while TREADY is low;
   - ERR is W1S instead of W1C;
   - stream join takes A without B.
-- [ ] Run each with the cocotb tests, the UVM tile tests and formal, for the FMT values whose code it touches.
+- [x] Run each with the cocotb tests, the UVM tile tests and formal, for the FMT values whose code it touches.
   For each missed mutant, write why, and whether a bin or test was added.
-- [ ] Verify: `make test` (staleness check) passes; commit `h1p3: seeded bugs for MXFP8, tile and AXI`.
+- [x] Verify: `make test` (staleness check) passes; commit `h1p3: seeded bugs for MXFP8, tile and AXI`.
 
 ### Task 21: ASAP7 PPA for the tile
 
