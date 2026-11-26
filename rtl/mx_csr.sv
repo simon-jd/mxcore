@@ -43,8 +43,8 @@ module mx_csr #(parameter int FMT = 0) (
 );
   localparam logic [1:0] OKAY = 2'b00, SLVERR = 2'b10;
 
-  function automatic logic mapped(input logic [7:0] a);
-    return a[7:2] <= 6'd6;
+  function automatic logic mapped(input logic [5:0] word);
+    return word <= 6'd6;
   endfunction
 
   logic        aw_h, w_h;
@@ -88,7 +88,7 @@ module mx_csr #(parameter int FMT = 0) (
         aw_h   <= 1'b0;
         w_h    <= 1'b0;
         bvalid <= 1'b1;
-        bresp  <= mapped(aw_a) ? OKAY : SLVERR;
+        bresp  <= mapped(aw_a[7:2]) ? OKAY : SLVERR;
         if (w_s[0]) begin
           if (wa == 6'd2) begin
             enable     <= w_d[0] && !w_d[1];
@@ -111,7 +111,7 @@ module mx_csr #(parameter int FMT = 0) (
       if (rvalid && rready) rvalid <= 1'b0;
       if (arvalid && arready) begin
         rvalid <= 1'b1;
-        rresp  <= mapped(araddr) ? OKAY : SLVERR;
+        rresp  <= mapped(araddr[7:2]) ? OKAY : SLVERR;
         unique case (araddr[7:2])
           6'd0:    rdata <= 32'h4D58_5431;
           6'd1:    rdata <= 32'(FMT) | (32'd4 << 4) | (32'd4 << 8);
@@ -127,7 +127,7 @@ module mx_csr #(parameter int FMT = 0) (
   end
 
   /* verilator lint_off UNUSEDSIGNAL */
-  wire unused = ^{aw_a[1:0], w_d[31:10]};
+  wire unused = ^{aw_a[1:0], w_d[31:10], w_s[3:2]};
   /* verilator lint_on UNUSEDSIGNAL */
 
 endmodule

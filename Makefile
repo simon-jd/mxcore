@@ -3,7 +3,7 @@ ARCH ?= 1
 TEST ?= directed_test
 SEED ?= 1
 UVM_TESTS := directed_test random_test backpressure_test reset_inflight_test
-.PHONY: test cocotb cocotb8 cocotb-add cocotb-tile cocotb-axi vectors uvm uvm-all uvm-tile uvm-tile-all coverage formal mutants mutation mutants-p3 mutation-p3 regress
+.PHONY: test cocotb cocotb8 cocotb-add cocotb-tile cocotb-axi vectors uvm uvm-all uvm-tile uvm-tile-all coverage formal mutants mutation mutants-p3 mutation-p3 regress lint
 
 test:
 	uv run pytest -q tests
@@ -63,6 +63,9 @@ coverage:
 
 formal:
 	bash scripts/formal.sh prove_a$(ARCH) bmc_a$(ARCH) cover_a$(ARCH)
+
+lint:
+	bash lint/lint.sh
 
 mutants:
 	bash tools/gen_mutants.sh
