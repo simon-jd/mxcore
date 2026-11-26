@@ -191,6 +191,8 @@ def test_corner_diagonal_is_block_vectors(fmt):
     """PE(i,i) of corner job n computes block pair 4n+i of the committed block-vector file; KB=1 folds from +0, so
     the expected word is the block result with -0 turned into +0."""
     blocks = vecio.read_vec(VEC / "directed.vec") if fmt == 0 else vecio.read_vec8(P3 / f"{vecio.NAME[fmt]}_directed.vec")
+    if fmt != 0:
+        blocks = blocks[:len(g8.directed8(fmt))]  # corner_tile packs directed8(); M12 rows are appended after it
     jobs = vecio.read_tvec(P3 / f"tile_f{fmt}_corner.tvec")
     assert len(jobs) == (len(blocks) + 3) // 4
     for n, j in enumerate(jobs):

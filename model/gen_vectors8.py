@@ -164,6 +164,24 @@ def directed8(fmt):
     return rows
 
 
+def top_bit_rows(fmt):
+    """Inexact normal-range roundings whose leading one is the top magnitude bit of the signed sum
+    (bit 40 of the 42-bit E4M3 sum, bit 68 of the 70-bit E5M2 sum). Appended after directed8(); the
+    corner jobs are built from directed8() alone. tie_carry does not fit in 32 lanes, nor does the
+    E5M2 value one below the tie."""
+    k = {1: 40, 2: 68}[fmt]
+    base = (1 << k) + (1 << (k - 24))
+    cases = {"tie_even_down": base, "tie_odd_up": base + (1 << (k - 23)), "tie_sticky_up": base + 1}
+    if fmt == 1:
+        cases["tie_below"] = base - 1
+    rows = []
+    for name, s in cases.items():
+        for sgn in (1, -1):
+            a, b = block_for_sum8(fmt, sgn * s)
+            rows.append(row8(fmt, f"{name}:top" + ("" if sgn > 0 else "n"), a, 127, b, 127))
+    return rows
+
+
 # ---- random blocks ---------------------------------------------------------------------------------------------
 
 def _scale(rng):
@@ -354,6 +372,10 @@ def directed_tile(fmt):
     sub_a = [blk(one, 60), blk(one | neg, 59), blk(one, 64)]
     sub_b = [blk(one, 59), blk(one, 59), blk(one, 64)]
     jobs.append(make_job(fmt, "subnormal_acc", [sub_a] * 4, [sub_b] * 4))
+    # k = 0 is a -0 block result: a fold from -0, or one that starts at the first block result, gives -0;
+    # the contract fold from +0 gives +0 (I14).
+    a0, b0 = (lane(fmt, (0, ms | neg)), 1), (lane(fmt, (0, ms)), 1)
+    jobs.append(make_job(fmt, "neg_zero_first", [[a0] for _ in range(4)], [[b0] for _ in range(4)]))
     return jobs
 
 
@@ -379,6 +401,14 @@ def random_tile(fmt, seed, n):
 
 # ---- CLI glue --------------------------------------------------------------------------------------------------
 
+def long_kb_jobs(fmt):
+    """KB = 100 and KB = 1024 (I15). 1.0 x 1.0 at scale 127, so each C word equals KB. Appended after
+    random_tile(), which keeps the random file's existing bytes as a prefix and leaves its RNG alone."""
+    blk = (lane(fmt, (0, ONE[fmt])), 127)
+    return [make_job(fmt, f"kb{kb}", [[blk] * kb for _ in range(4)], [[blk] * kb for _ in range(4)])
+            for kb in (100, 1024)]
+
+
 def generate(out: Path, which: str, seed: int, n_random: int, n_jobs: int, mx4_directed=()) -> None:
     """Write the files of one set into <out>/p3/ (vectors/*.vec are MXFP4 files only: ../contracts/mx_dot.md).
     mx4_directed: the MXFP4 directed rows (gen_vectors.directed_set()), needed for the FMT 0 corner jobs of the tile
@@ -388,7 +418,7 @@ def generate(out: Path, which: str, seed: int, n_random: int, n_jobs: int, mx4_d
     out.mkdir(parents=True, exist_ok=True)
     if which == "mx8":
         for fmt in (1, 2):
-            d = directed8(fmt)
+            d = list(directed8(fmt)) + top_bit_rows(fmt)
             write_vec8(out / f"{NAME[fmt]}_directed.vec", d, header=f"mx_dot8 FMT={fmt} directed vectors ({src})",
                        comments=True)
             r = random8(fmt, seed, n_random)
@@ -411,7 +441,7 @@ def generate(out: Path, which: str, seed: int, n_random: int, n_jobs: int, mx4_d
             cr = corner_tile(fmt, list(mx4_directed) if fmt == 0 else directed8(fmt))
             write_tvec(out / f"tile_f{fmt}_corner.tvec", fmt, cr,
                        header=f"mx_tile FMT={fmt} corner jobs: directed block pairs, 4 per KB=1 job ({src})")
-            r = random_tile(fmt, seed, n_jobs)
+            r = list(random_tile(fmt, seed, n_jobs)) + long_kb_jobs(fmt)
             write_tvec(out / f"tile_f{fmt}_random_s{seed}.tvec", fmt, r,
                        header=f"mx_tile FMT={fmt} random: --set tile --seed {seed} --jobs {n_jobs} ({src})")
             print(f"tile_f{fmt}: directed {len(d)} jobs, random {len(r)} jobs")
