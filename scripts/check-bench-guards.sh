@@ -50,8 +50,8 @@ PY
 hang_guard() {
   local dest="$BASE/hang" log="$BASE/hang.log" t0 rc dt xml
   echo "hang-guard: archiving HEAD and tying mx_dot in_ready low"
-  archive "$dest"
-  python3 - "$dest/rtl/mx_dot.sv" << 'PY'
+  archive "$dest" || return 1
+  python3 - "$dest/rtl/mx_dot.sv" << 'PY' || return 1
 import sys
 from pathlib import Path
 p = Path(sys.argv[1])
@@ -69,10 +69,8 @@ PY
     return 1
   fi
   t0=$(date +%s)
-  set +e
   timeout -k 15 "$HANG_TIMEOUT" make -C "$dest" cocotb ARCH=1 > "$log" 2>&1
   rc=$?
-  set -e
   dt=$(( $(date +%s) - t0 ))
   echo "hang-guard: make cocotb ARCH=1 exit $rc after ${dt}s (timeout ${HANG_TIMEOUT}s) log $log"
   if [ "$rc" -eq 124 ] || [ "$dt" -ge "$HANG_TIMEOUT" ]; then
@@ -101,17 +99,15 @@ PY
 neg0_guard() {
   local dest="$BASE/neg0" log="$BASE/neg0.log" t0 rc dt xml
   echo "signed-zero-guard: archiving HEAD and applying mutants/p3_pe_acc_neg0.patch"
-  archive "$dest"
+  archive "$dest" || return 1
   if ! (cd "$dest" && git apply "$dest/mutants/p3_pe_acc_neg0.patch") > "$BASE/neg0.patch" 2>&1; then
     echo "signed-zero-guard: patch did not apply" >&2
     cat "$BASE/neg0.patch" >&2
     return 1
   fi
   t0=$(date +%s)
-  set +e
   timeout -k 15 "$NEG0_TIMEOUT" make -C "$dest" cocotb-tile FMT=0 > "$log" 2>&1
   rc=$?
-  set -e
   dt=$(( $(date +%s) - t0 ))
   echo "signed-zero-guard: make cocotb-tile FMT=0 exit $rc after ${dt}s log $log"
   if [ "$rc" -eq 0 ]; then
