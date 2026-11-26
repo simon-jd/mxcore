@@ -32,6 +32,7 @@ PHASE2_MUTATION = [
     "uvm/mx_tests_pkg.sv",
     "uvm/tb_top.sv",
     "uvm/tests",
+    "uvm/tests.list",  # sibling of uvm/tests/; that directory path does not match it
     "scripts/run-uvm.sh",
     "scripts/uvm-lib.sh",
     "scripts/formal.sh",
@@ -83,6 +84,7 @@ COVERAGE = [
     "uvm/mx_tests_pkg.sv",
     "uvm/tb_top.sv",
     "uvm/tests",
+    "uvm/tests.list",  # make uvm-all and make coverage read this file; uvm/tests/ does not include it
     "scripts/run-uvm.sh",
     "scripts/uvm-lib.sh",
     "vectors/directed.vec",

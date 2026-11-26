@@ -472,8 +472,10 @@ package mx_tile_pkg;
       else `uvm_info("SB", $sformatf("JOBS register = %0d (matches)", v), UVM_LOW)
     endtask
 
-    // vectors/p3 tops out at KB = 64, so tile.kb_gt_64 would stay empty. One all-zero KB = 65 job (KMINUS1 = 64).
-    // Every element is 0, so each block dot is +0 and the 16 C words are +0 (model.tileref.tile_ref, FMT 0/1/2).
+    // tile_f*_random_s1.tvec already has KB 100 and KB 1024 (indexes 300 and 301). tile_random_test runs the
+    // whole file, so those two starts hit tile.kb_gt_64. This job is the directed test's hit: one all-zero
+    // KB = 65 (KMINUS1 = 64). Every element is 0, so each block dot is +0 and the 16 C words are +0
+    // (model.tileref.tile_ref, FMT 0/1/2).
     task run_kb_gt_64();
       tile_job z = tile_job::type_id::create("kb65");
       tile_job q[$];
