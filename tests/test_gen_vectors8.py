@@ -69,6 +69,53 @@ def test_add_and_tile_roundtrip(tmp_path):
         assert g8.read_tvec(tmp_path / "t.tvec") == jobs
 
 
+@pytest.mark.parametrize("fmt", [0, 1])
+def test_tvec_comments_anywhere(tmp_path, fmt):
+    """Contract section 6: '#' starts a comment. Blank and comment-only lines may sit between the j, k and c lines of
+    a job, as the SV reader (uvm/tile/mx_tile_pkg.sv) allows."""
+    jobs = g8.random_tile(fmt, 3, 3)
+    p = tmp_path / "t.tvec"
+    g8.write_tvec(p, fmt, jobs)
+    lines = p.read_text().splitlines()
+    spaced = []
+    for n, line in enumerate(lines):
+        spaced.append(line)
+        spaced.append("" if n % 2 else "   # a comment line")
+    p.write_text("\n".join(spaced) + "\n")
+    assert g8.read_tvec(p) == jobs
+
+
+@pytest.mark.parametrize("fmt", [0, 1])
+def test_tvec_field_widths(tmp_path, fmt):
+    """read_tvec checks every field of every line against its width, not only the first element field."""
+    p = tmp_path / "t.tvec"
+    g8.write_tvec(p, fmt, g8.random_tile(fmt, 3, 2))
+    good = p.read_text().splitlines()
+    k = [n for n, line in enumerate(good) if line.startswith("k ")]
+    c = [n for n, line in enumerate(good) if line.startswith("c ")]
+    bad_lines = [
+        (k[-1], lambda f: f[:3] + [f[3][1:]] + f[4:]),          # an element field of the second slot one digit short
+        (k[-1], lambda f: f[:16] + [f[16] + "0"]),              # the last scale three digits
+        (k[0], lambda f: f[:1] + [f[1][:-1] + "g"] + f[2:]),    # not hex
+        (c[-1], lambda f: f[:5] + [f[5][1:]] + f[6:]),          # a C word of 7 digits
+        (c[0], lambda f: f[:16]),                               # 15 C words
+    ]
+    for n, edit in bad_lines:
+        lines = list(good)
+        lines[n] = " ".join(edit(lines[n].split(" ")))
+        p.write_text("\n".join(lines) + "\n")
+        with pytest.raises(ValueError):
+            g8.read_tvec(p)
+    for bad_j in ("j 0", "j 1025", "j x"):
+        lines = [bad_j if line.startswith("j ") else line for line in good]
+        p.write_text("\n".join(lines) + "\n")
+        with pytest.raises(ValueError):
+            g8.read_tvec(p)
+    p.write_text("\n".join(good[:-1]) + "\n")                   # the file ends before the last c line
+    with pytest.raises(ValueError):
+        g8.read_tvec(p)
+
+
 def test_determinism():
     assert g8.random8(2, 1, 30) == g8.random8(2, 1, 30) != g8.random8(2, 2, 30)
     assert g8.random_add(1, 50) == g8.random_add(1, 50)
