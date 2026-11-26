@@ -35,7 +35,7 @@ unchanged), `../docs/design.md` H1 section (milestone 3). Read both contracts be
   expected values.
 - The FP8 encoding and conversion rules in `contracts/mx_tile.md` were written without network access to the OCP
   PDF. The model's decoders are therefore checked bit for bit against `ml_dtypes` `float8_e4m3fn` / `float8_e5m2`
-  (all 256 codes each), and the contract says which choices are this project's own (exact sum, IEEE special values).
+  (all 256 codes each), and the contract says which choice is this project's own (the exact sum, section 2).
 - Every number in `docs/results/` states the command, tool versions and git commit. Results that depend on the RTL
   name the commit they were produced at, and a test checks they are not stale (as `tests/test_mutants.py` does for
   mutation.md).
