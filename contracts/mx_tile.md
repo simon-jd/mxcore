@@ -116,7 +116,23 @@ Parameter `FMT` as for `mx_tile`. Clock `aclk`, reset `aresetn` (synchronous, ac
 - Inputs are accepted only while ENABLE = 1. Results drain whatever ENABLE is.
 - Jobs are framed by the KB count. A TLAST error only sets the sticky ERR bit. The job still completes and produces
   its 16 beats.
-- SOFT_RESET acts like `aresetn` on the datapath and on STATUS, JOBS, ERR and ENABLE. KMINUS1 keeps its value.
+- SOFT_RESET is a one-cycle datapath pulse, not a second `aresetn` for `m_axis_c`. The write that sets CTRL[1]
+  commits on a clock edge; `soft_reset` is high for the next cycle (the pulse cycle) and low again on the edge that
+  ends it. That ending edge is when `rst_n = aresetn && !soft_reset` resets the tile and the k-step counter.
+  ENABLE and ERR clear. KMINUS1 keeps its value. On that same edge:
+  - Jobs in progress, and tile results not yet presented on `m_axis_c`, are dropped. The upstream master must
+    abandon a cut job: beats it has not had accepted are not part of any result.
+  - A C packet whose TVALID is already high is kept. It runs to its 16th beat with TLAST on that beat. A beat of
+    it may transfer during the pulse cycle when TREADY is high. TVALID is not withdrawn without a handshake, and
+    while TVALID && !TREADY, TDATA and TLAST hold, including across the pulse. Only `aresetn` drops a stalled
+    TVALID; a sink that holds TREADY low is recovered only by `aresetn`.
+  - BUSY becomes 0. `pend` is reseeded with `c_v && !job_sent`, so OUT_PENDING is 1 until the surviving packet's
+    TLAST and 0 when none survives (including when the pulse cycle itself is the 16th beat).
+  - JOBS is cleared. It then counts the surviving packet when that packet's 16th beat transfers on a later cycle.
+    A 16th beat that transfers in the pulse cycle is not counted.
+  This is what the AXI4-Stream master rule above requires. TVALID falls only after a handshake, or while `aresetn`
+  is low. Ending a presented packet without TLAST, or dropping it on SOFT_RESET, would withdraw TVALID with no
+  handshake and no reset the downstream slave can see.
 
 ## 6. Vector files
 
@@ -165,3 +181,8 @@ takes 16 cycles to leave `m_axis_c`.
   with the unclamped E. Refactor review M13.
 - 2026-11-26, section 7: `p_bounded_latency` is BMC-checked, not proved by k-induction. The latency and throughput
   numbers are unchanged. Refactor review I5.
+- 2026-11-26, section 5: SOFT_RESET no longer behaves as `aresetn` for a C packet already presented on `m_axis_c`.
+  Dropping that packet withdrew TVALID without a handshake and cut it off before TLAST, which contradicted the
+  AXI4-Stream master rule in the same section (16 beats, TLAST on the 16th). The pulse cycle, the `pend` reseed
+  (`c_v && !job_sent`), BUSY/OUT_PENDING and the JOBS count are as now written there. Reset values, the CSR map,
+  the port list and section 7 are unchanged. Refactor review I2.

@@ -14,7 +14,8 @@
 //
 // Handshake: in_ready = input register empty or moving into the PEs (no combinational path from out_ready). out_valid
 // stays high and out_c stable while out_ready is low. Reset is synchronous, active low; in-progress jobs and
-// results not yet taken are dropped; out_valid and in_ready are low during reset and on the cycle after it.
+// results not yet taken are dropped. out_valid and in_ready are low during reset. out_valid stays low the cycle
+// after reset, because the PE valids are cleared. in_ready is high that cycle: the input register was cleared.
 module mx_tile #(
   parameter  int FMT = 0,                        // 0: MXFP4 (PE = mx_dot ARCH=1), 1: E4M3, 2: E5M2 (PE = mx_dot8)
   localparam int EW  = (FMT == 0) ? 128 : 256,   // element bits of one block

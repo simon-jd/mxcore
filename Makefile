@@ -42,7 +42,7 @@ cocotb-axi:
 	mkdir -p build/cocotb/axi_f$(FMT)
 	rm -f build/cocotb/axi_f$(FMT)/results.xml
 	uv run $(MAKE) -C tests/cocotb TOP=mx_tile_axi FMT=$(FMT)
-	uv run python scripts/check_results.py build/cocotb/axi_f$(FMT)/results.xml 11
+	uv run python scripts/check_results.py build/cocotb/axi_f$(FMT)/results.xml 19
 
 uvm:
 	bash scripts/run-uvm.sh $(TEST) $(ARCH) $(SEED)

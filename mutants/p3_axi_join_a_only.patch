@@ -2,7 +2,7 @@ Mutant p3_axi_join_a_only [FMT 0,1,2]: stream join takes A without waiting for B
 
 --- a/rtl/mx_tile_axi.sv
 +++ b/rtl/mx_tile_axi.sv
-@@ -71,7 +71,7 @@
+@@ -75,7 +75,7 @@
    logic [9:0]   step, kb_q;
    wire  [9:0]   kb_m1 = (step == 10'd0) ? kminus1 : kb_q;
    wire          last  = (step == kb_m1);

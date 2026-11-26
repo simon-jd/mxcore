@@ -2,7 +2,7 @@ Mutant p3_csr_err_w1s [FMT 0,1,2]: ERR is write-1-to-set instead of write-1-to-c
 
 --- a/rtl/mx_csr.sv
 +++ b/rtl/mx_csr.sv
-@@ -104,7 +104,7 @@
+@@ -108,7 +108,7 @@
          err    <= '0;
          enable <= 1'b0;
        end else begin

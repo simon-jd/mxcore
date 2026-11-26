@@ -65,8 +65,8 @@ class tile_backpressure_test extends tile_base_test;
   virtual task body(); load_jobs(); run_jobs(jobs); endtask
 endclass
 
-// aresetn and SOFT_RESET at random points; the scoreboard drops every job a reset hits, the drivers withdraw its
-// remaining beats, and the following jobs must come out right.
+// aresetn drops every in-flight job, including a C packet already on m_axis_c. SOFT_RESET drops jobs that are
+// not yet presented and keeps a presented packet through its 16 beats and TLAST. Drivers withdraw a cut job.
 class tile_reset_test extends tile_base_test;
   `uvm_component_utils(tile_reset_test)
   int unsigned n_resets = 24;
