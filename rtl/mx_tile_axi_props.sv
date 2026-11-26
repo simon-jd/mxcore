@@ -10,13 +10,15 @@
 // mx_tile_axi_props (streams and datapath), gated by seen_reset:
 //   p_axis_c_stable    C TVALID && !TREADY: TVALID, TDATA, TLAST held next cycle, including across SOFT_RESET.
 //                      aresetn may drop TVALID (AXI4-Stream reset). SOFT_RESET may not.
-//   p_axis_c_tlast     TLAST exactly on every 16th C beat since aresetn (n16 is not cleared by SOFT_RESET)
+//   p_axis_c_tlast     TLAST on every 16th C beat since aresetn, including one that transfers in the SOFT_RESET pulse
 //   p_in_enable        no input TREADY without ENABLE;  p_in_join  A and B TREADY equal, only with both TVALID
 //   p_reset_clears_now no tile output while the datapath reset is low
 //   p_cvalid_in_reset  m_axis_c TVALID is low while aresetn is low (not merely while the datapath reset is low)
 //   p_reset_clears_next_aresetn / p_reset_clears_next_soft
 //                      the cycle after aresetn: no tile output, no C beat, JOBS is 0, done_once is 0.
-//                      the cycle after SOFT_RESET: no tile output, JOBS is 0. A presented C packet may hold TVALID.
+//                      the cycle after SOFT_RESET: no tile output, JOBS is 0, and TVALID equals the packet that
+//                      survived the pulse (c_v && !job_sent sampled then). h_n16 and p_axis_c_tlast are checked
+//                      in the pulse cycle itself, which is a real C transfer cycle.
 //   p_jobs_step        JOBS changes only by +1 on a 16th C beat (or to 0 by reset). The pulse cycle is not a step.
 //   p_results_le_jobs  a 16th C beat only when more jobs were started than finished since reset.
 //                      open_jobs is seeded from the presented packet on SOFT_RESET (c_v && !job_sent).
@@ -116,6 +118,7 @@ module mx_tile_axi_props (
   logic [3:0]  n16 = '0;                  // C beats since aresetn, mod 16 (SOFT_RESET does not clear it)
   logic [7:0]  open_jobs = '0;            // jobs started - jobs finished since reset (saturating)
   logic        past_stall = 1'b0, past_rst = 1'b0, past_arst = 1'b0, past_run = 1'b0, past_sent = 1'b0;
+  logic        past_keep = 1'b0;          // c_v && !job_sent from the previous cycle (the packet SOFT_RESET keeps)
   logic [31:0] past_data, past_jobs;
   logic        past_tlast;
   logic        done_once = 1'b0;          // cleared by aresetn; a pre-reset job must not satisfy c_two_jobs
@@ -154,18 +157,22 @@ module mx_tile_axi_props (
     past_tlast <= m_axis_c_tlast;
     past_rst   <= !rst_n;
     past_arst  <= !aresetn;
+    past_keep  <= c_v && !job_sent;
     past_run   <= seen_reset && rst_n;
     past_sent  <= job_sent;
     past_jobs  <= jobs;
   end
 
   always_ff @(posedge aclk) begin
-    if (seen_reset && rst_n) begin
+    if (seen_reset && aresetn) begin
+      // The pulse is a C transfer cycle: n16 and TLAST are checked here, not only while rst_n is high.
       h_n16: assert (n16 == beat);
       if (m_axis_c_tvalid) p_axis_c_tlast: assert (m_axis_c_tlast == (n16 == 4'd15));
       if (s_axis_a_tready) p_in_enable: assert (enable);
       p_in_join: assert (s_axis_a_tready == s_axis_b_tready && (!s_axis_a_tready || (s_axis_a_tvalid &&
                                                                                     s_axis_b_tvalid)));
+    end
+    if (seen_reset && rst_n) begin
 `ifndef MXT_INDUCTIVE_ONLY
       if (job_sent) p_results_le_jobs: assert (open_jobs != 8'd0);
 `endif
@@ -177,7 +184,7 @@ module mx_tile_axi_props (
     if (seen_reset && past_arst) p_reset_clears_next_aresetn:
       assert (!t_out_valid && !m_axis_c_tvalid && jobs == 32'd0 && !done_once);
     if (seen_reset && past_rst && !past_arst) p_reset_clears_next_soft:
-      assert (!t_out_valid && jobs == 32'd0);
+      assert (!t_out_valid && jobs == 32'd0 && (!aresetn || m_axis_c_tvalid == past_keep));
     if (past_run && rst_n) p_jobs_step: assert (jobs == (past_sent ? past_jobs + 32'd1 : past_jobs));
     if (seen_reset && aresetn) begin
       // Unsigned step <= kb_q. step == 0 holds for any kb_q, and a running job stops at the latched K-1, so it
@@ -192,6 +199,8 @@ module mx_tile_axi_props (
     c_job_done: cover (seen_reset && rst_n && job_sent);
     c_c_stall:  cover (past_stall && rst_n);
     c_two_jobs: cover (seen_reset && rst_n && job_sent && done_once);
+    c_soft_keep: cover (seen_reset && aresetn && past_rst && !past_arst && m_axis_c_tvalid);
+    c_soft_pulse_beat: cover (seen_reset && aresetn && !rst_n && beat_hs && !job_sent);
   end
 endmodule
 
