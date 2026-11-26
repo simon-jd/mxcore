@@ -43,6 +43,21 @@ def test_results_match_head(entry):
     assert provenance.unchanged(sha, entry["paths"]), f"{entry['doc']} ({entry['case']}) is stale since {sha}"
 
 
+def test_phase2_paths_include_uvm_tests_list():
+    """make uvm-all and make coverage read uvm/tests.list. The directory uvm/tests does not match that file."""
+    for case in ("coverage", "mutation-phase2"):
+        paths = next(e["paths"] for e in provenance.FRESHNESS if e["case"] == case)
+        assert "uvm/tests.list" in paths, case
+
+
+def test_uvm_tests_directory_does_not_match_the_list_file():
+    """31a56f6..93a717b adds uvm/tests.list and does not change uvm/tests/*.sv."""
+    listed = provenance._git("diff", "--quiet", "31a56f6", "93a717b", "--", "uvm/tests.list")
+    directory = provenance._git("diff", "--quiet", "31a56f6", "93a717b", "--", "uvm/tests")
+    assert listed.returncode == 1
+    assert directory.returncode == 0
+
+
 def test_touching_an_input_fails_the_diff():
     """635c296 is older than the current mx_tile_axi.sv, so that one path is stale; HEAD against itself is not."""
     old = "635c296421b513c75a1bf580a00af78328c280a4"
