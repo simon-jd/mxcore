@@ -16,7 +16,6 @@ MAXC = {0: 7, 1: 0x7E, 2: 0x7B}           # largest finite positive code
 NEG = {0: 8, 1: 0x80, 2: 0x80}            # sign bit
 MINSUB = {0: 1, 1: 0x01, 2: 0x01}         # I = 1
 NANS = {1: (0x7F, 0xFF), 2: (0x7D, 0x7E, 0x7F, 0xFD, 0xFE, 0xFF)}
-EW_HEX = {0: 32, 1: 64, 2: 64}
 FP32_MAX = 0x7F7FFFFF
 
 
@@ -71,7 +70,7 @@ def scales_for(fmt, e):
     return sa, t - sa
 
 
-def lane(fmt, *pairs, fill=0):
+def lane(*pairs, fill=0):
     v = [fill] * 32
     for i, c in pairs:
         v[i] = c
@@ -85,37 +84,37 @@ def directed8(fmt):
     rows = []
     add = lambda kind, a, sa, b, sb: rows.append(row8(fmt, kind, a, sa, b, sb))  # noqa: E731
     for c in range(256):
-        add(f"code_vs_one:{c:02x}", lane(fmt, (0, c)), 127, lane(fmt, (0, one)), 127)
-        add(f"code_vs_one_l31:{c:02x}", lane(fmt, (31, one)), 127, lane(fmt, (31, c)), 127)
+        add(f"code_vs_one:{c:02x}", lane((0, c)), 127, lane((0, one)), 127)
+        add(f"code_vs_one_l31:{c:02x}", lane((31, one)), 127, lane((31, c)), 127)
     for n in NANS[fmt]:
         for i in (0, 31):
-            add(f"nan_elem:a{i}", lane(fmt, (i, n)), 127, lane(fmt, (i, one)), 127)
-            add(f"nan_elem:b{i}", lane(fmt, (i, one)), 127, lane(fmt, (i, n)), 127)
-            add(f"nan_elem:zero{i}", lane(fmt, (i, n)), 127, lane(fmt), 127)
+            add(f"nan_elem:a{i}", lane((i, n)), 127, lane((i, one)), 127)
+            add(f"nan_elem:b{i}", lane((i, one)), 127, lane((i, n)), 127)
+            add(f"nan_elem:zero{i}", lane((i, n)), 127, lane(), 127)
     for sa, sb in ((0xFF, 127), (127, 0xFF), (0xFF, 0xFF)):
-        add("nan_scale", lane(fmt, (0, one)), sa, lane(fmt, (0, one)), sb)
+        add("nan_scale", lane((0, one)), sa, lane((0, one)), sb)
     if fmt == 1:
-        add("e4m3_448", lane(fmt, (0, 0x7E)), 127, lane(fmt, (0, one)), 127)
-        add("e4m3_448", lane(fmt, (0, 0x7E)), 127, lane(fmt, (0, 0x7E)), 127)
-        add("e4m3_448", lane(fmt, (0, 0xFE)), 127, lane(fmt, (0, 0x7E)), 140)
+        add("e4m3_448", lane((0, 0x7E)), 127, lane((0, one)), 127)
+        add("e4m3_448", lane((0, 0x7E)), 127, lane((0, 0x7E)), 127)
+        add("e4m3_448", lane((0, 0xFE)), 127, lane((0, 0x7E)), 140)
     if fmt == 2:
         inf, ninf = 0x7C, 0xFC
         for z in (0, 0x80):
-            add("inf_zero", lane(fmt, (3, inf)), 127, lane(fmt, (3, z)), 127)
-            add("inf_zero", lane(fmt, (3, z)), 127, lane(fmt, (3, ninf)), 127)
-        add("inf_opposite", lane(fmt, (0, inf), (1, ninf)), 127, lane(fmt, (0, one), (1, one)), 127)
-        add("inf_opposite", lane(fmt, (0, inf), (1, inf)), 127, lane(fmt, (0, one), (1, one | 0x80)), 127)
-        add("inf_opposite", lane(fmt, (0, inf)), 127, lane(fmt, (0, ninf)), 127)  # -Inf product alone
-        add("inf_same", lane(fmt, (0, inf), (1, ninf)), 127, lane(fmt, (0, one), (1, one | 0x80)), 127)
-        add("inf_same", lane(fmt, (0, inf)), 127, lane(fmt, (0, inf)), 127)
-        add("inf_same", lane(fmt, (0, ninf)), 127, lane(fmt, (0, ninf)), 127)
-        add("inf_same", lane(fmt, (31, ninf)), 0, lane(fmt, (31, 0x01)), 0)
+            add("inf_zero", lane((3, inf)), 127, lane((3, z)), 127)
+            add("inf_zero", lane((3, z)), 127, lane((3, ninf)), 127)
+        add("inf_opposite", lane((0, inf), (1, ninf)), 127, lane((0, one), (1, one)), 127)
+        add("inf_opposite", lane((0, inf), (1, inf)), 127, lane((0, one), (1, one | 0x80)), 127)
+        add("inf_opposite", lane((0, inf)), 127, lane((0, ninf)), 127)  # -Inf product alone
+        add("inf_same", lane((0, inf), (1, ninf)), 127, lane((0, one), (1, one | 0x80)), 127)
+        add("inf_same", lane((0, inf)), 127, lane((0, inf)), 127)
+        add("inf_same", lane((0, ninf)), 127, lane((0, ninf)), 127)
+        add("inf_same", lane((31, ninf)), 0, lane((31, 0x01)), 0)
         big = [(i, 0xFB) for i in range(1, 32)]
         for sa in (0, 127, 254):
-            add("inf_beats_finite", lane(fmt, (0, inf), *big), sa, lane(fmt, *[(i, 0x7B) for i in range(32)]), sa)
-        add("inf_nan_scale", lane(fmt, (0, inf)), 0xFF, lane(fmt, (0, one)), 127)
-        add("inf_nan_elem", lane(fmt, (0, inf), (1, 0x7D)), 127, lane(fmt, (0, one), (1, one)), 127)
-        add("inf_nan_elem", lane(fmt, (0, inf)), 127, lane(fmt, (0, 0x80), (5, 0xFF)), 127)
+            add("inf_beats_finite", lane((0, inf), *big), sa, lane(*[(i, 0x7B) for i in range(32)]), sa)
+        add("inf_nan_scale", lane((0, inf)), 0xFF, lane((0, one)), 127)
+        add("inf_nan_elem", lane((0, inf), (1, 0x7D)), 127, lane((0, one), (1, one)), 127)
+        add("inf_nan_elem", lane((0, inf)), 127, lane((0, 0x80), (5, 0xFF)), 127)
     rng = random.Random(100 + fmt)
     fc = finite_codes(fmt)
     for t in range(8):
@@ -155,7 +154,7 @@ def directed8(fmt):
             a, b = block_for_sum8(fmt, sgn * s)
             sa, sb = scales_for(fmt, e)
             add(kind, a, sa, b, sb)
-    blocks = [(lane(fmt, (0, one), (7, mx | neg), (20, 0x11)), lane(fmt, (0, one), (7, one), (20, 0x22))),
+    blocks = [(lane((0, one), (7, mx | neg), (20, 0x11)), lane((0, one), (7, one), (20, 0x22))),
               ([rng.choice(fc) for _ in range(32)], [rng.choice(fc) for _ in range(32)])]
     for a, b in blocks:
         for sa in BOUNDARY_SCALES:
@@ -337,7 +336,7 @@ def directed_tile(fmt):
     rng = random.Random(200 + fmt)
     one, mx, neg, ms = ONE[fmt], MAXC[fmt], NEG[fmt], MINSUB[fmt]
     z = [0] * 32
-    blk = lambda c, s, i=0: (lane(fmt, (i, c)), s)  # noqa: E731
+    blk = lambda c, s, i=0: (lane((i, c)), s)  # noqa: E731
     jobs = [rand_job(fmt, rng, f"kb{kb}", kb) for kb in (1, 2, 3, 7, 32)]
     # K order: d0 = 2^40, d1 = 1, d2 = -2^40  -> 0; order (d0, d2, d1) -> 1
     seq = [blk(one, 147), blk(one, 127), blk(one | neg, 147)]
@@ -358,7 +357,7 @@ def directed_tile(fmt):
     rows = [[big, nbig], [big, nbig], [big, (z, 127)], [nbig, big]]
     jobs.append(make_job(fmt, "inf_then_ninf", rows, [[big, big]] * 4))
     # finite block results whose sum overflows binary32: 2^127 + 2^127
-    hb, hb2 = (lane(fmt, (0, one)), 254), (lane(fmt, (0, one)), 127)   # 1.0 * 1.0 * 2^127 per k-step
+    hb, hb2 = (lane((0, one)), 254), (lane((0, one)), 127)   # 1.0 * 1.0 * 2^127 per k-step
     jobs.append(make_job(fmt, "acc_overflow", [[hb, hb, hb]] * 4, [[hb2, hb2, hb2]] * 4))
     # the same A for 4 jobs, different B
     a = [[rand_blk(fmt, rng) for _ in range(3)] for _ in range(4)]
@@ -366,7 +365,7 @@ def directed_tile(fmt):
         jobs.append(make_job(fmt, "reuse_a", a, [[rand_blk(fmt, rng) for _ in range(3)] for _ in range(4)]))
     # every PE different: A row i selects lane i, B column j holds a different value in each lane
     ids = [[blk(one, 127, i)] for i in range(4)]
-    cols = [[(lane(fmt, *[(i, 1 + i if fmt == 0 else one + i) for i in range(4)]), 120 + 4 * j)] for j in range(4)]
+    cols = [[(lane(*[(i, 1 + i if fmt == 0 else one + i) for i in range(4)]), 120 + 4 * j)] for j in range(4)]
     jobs.append(make_job(fmt, "pe_distinct", ids, cols))
     # subnormal partial sums: d = 2^-135, -2^-136, 2^-126 (1.0 * 1.0 * 2^(sa+sb-254))
     sub_a = [blk(one, 60), blk(one | neg, 59), blk(one, 64)]
@@ -374,7 +373,7 @@ def directed_tile(fmt):
     jobs.append(make_job(fmt, "subnormal_acc", [sub_a] * 4, [sub_b] * 4))
     # k = 0 is a -0 block result: a fold from -0, or one that starts at the first block result, gives -0;
     # the contract fold from +0 gives +0 (I14).
-    a0, b0 = (lane(fmt, (0, ms | neg)), 1), (lane(fmt, (0, ms)), 1)
+    a0, b0 = (lane((0, ms | neg)), 1), (lane((0, ms)), 1)
     jobs.append(make_job(fmt, "neg_zero_first", [[a0] for _ in range(4)], [[b0] for _ in range(4)]))
     return jobs
 
@@ -404,7 +403,7 @@ def random_tile(fmt, seed, n):
 def long_kb_jobs(fmt):
     """KB = 100 and KB = 1024 (I15). 1.0 x 1.0 at scale 127, so each C word equals KB. Appended after
     random_tile(), which keeps the random file's existing bytes as a prefix and leaves its RNG alone."""
-    blk = (lane(fmt, (0, ONE[fmt])), 127)
+    blk = (lane((0, ONE[fmt])), 127)
     return [make_job(fmt, f"kb{kb}", [[blk] * kb for _ in range(4)], [[blk] * kb for _ in range(4)])
             for kb in (100, 1024)]
 

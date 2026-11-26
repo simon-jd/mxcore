@@ -130,10 +130,6 @@ def _grid(fmt: int) -> list[tuple[Fraction, int]]:
 _GRIDS = {f: _grid(f) for f in UNIT}
 
 
-def max_normal(fmt: int) -> Fraction:
-    return _GRIDS[fmt][-1][0]
-
-
 def ulp(fmt: int, mag: Fraction) -> Fraction:
     """Spacing of the element grid at magnitude mag (the gap above the largest grid value <= mag)."""
     g = _GRIDS[fmt]

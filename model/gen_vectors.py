@@ -9,7 +9,7 @@ import random
 from pathlib import Path
 
 from model import gen_vectors8
-from model.mxref import BOUNDARY_SCALES, block_sum, mx_dot_bits, unpack_elems
+from model.mxref import BOUNDARY_SCALES, block_sum, mx_dot_bits
 from model.vecio import Row, write_vec
 
 # code with a given positive q value
