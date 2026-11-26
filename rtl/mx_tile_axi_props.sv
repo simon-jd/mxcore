@@ -8,14 +8,22 @@
 //                                      accepted request (counted here, helpers h_* tie the counts to the slave state)
 //   p_ro_id / p_ro_config              a read of ID / CONFIG returns the constant whatever was written before
 // mx_tile_axi_props (streams and datapath), gated by seen_reset:
-//   p_axis_c_stable    C TVALID && !TREADY: TVALID, TDATA, TLAST held next cycle
-//   p_axis_c_tlast     TLAST exactly on every 16th C beat since reset
+//   p_axis_c_stable    C TVALID && !TREADY: TVALID, TDATA, TLAST held next cycle, including across SOFT_RESET.
+//                      aresetn may drop TVALID (AXI4-Stream reset). SOFT_RESET may not.
+//   p_axis_c_tlast     TLAST exactly on every 16th C beat since aresetn (n16 is not cleared by SOFT_RESET)
 //   p_in_enable        no input TREADY without ENABLE;  p_in_join  A and B TREADY equal, only with both TVALID
-//   p_reset_clears     no tile output while (datapath) reset is low, no C beat and no tile output the cycle after
-//   p_jobs_step        JOBS changes only by +1 on a 16th C beat (or to 0 by reset)
-//   p_results_le_jobs  a 16th C beat only when more jobs were started than finished since reset
-//                      (needs the tile's internal job count to be inductive: checked by BMC and in simulation only;
-//                      excluded from k-induction with MXT_INDUCTIVE_ONLY)
+//   p_reset_clears_now no tile output while the datapath reset is low
+//   p_cvalid_in_reset  m_axis_c TVALID is low while aresetn is low (not merely while the datapath reset is low)
+//   p_reset_clears_next_aresetn / p_reset_clears_next_soft
+//                      the cycle after aresetn: no tile output, no C beat, JOBS is 0, done_once is 0.
+//                      the cycle after SOFT_RESET: no tile output, JOBS is 0. A presented C packet may hold TVALID.
+//   p_jobs_step        JOBS changes only by +1 on a 16th C beat (or to 0 by reset). The pulse cycle is not a step.
+//   p_results_le_jobs  a 16th C beat only when more jobs were started than finished since reset.
+//                      open_jobs is seeded from the presented packet on SOFT_RESET (c_v && !job_sent).
+//                      Not inductive: checked by BMC and in simulation only (MXT_INDUCTIVE_ONLY).
+//   p_busy / p_pend_ghost / p_out_pending
+//                      BUSY and the pend count, checked against ghost registers updated from take/last/job_sent/
+//                      c_v only. OUT_PENDING is pend != 0, including the reseed on SOFT_RESET.
 
 module mx_csr_props (
   input logic        clk,
@@ -67,8 +75,10 @@ module mx_csr_props (
       if (rvalid && r_word == 6'd1) p_ro_config: assert (rdata[31:12] == 20'd0 && rdata[11:4] == 8'h44 &&
                                                          rdata[3:2] == 2'd0 && rresp == 2'b00);
     end
-    if (past_bstall) p_bvalid_stable: assert (bvalid && bresp == past_bresp);
-    if (past_rstall) p_rvalid_stable: assert (rvalid && rresp == past_rresp && rdata == past_rdata);
+    // aresetn may drop a response (the outputs are gated with aresetn). Otherwise a stall holds it.
+    if (past_bstall) p_bvalid_stable: assert (!rst_n || (bvalid && bresp == past_bresp));
+    if (past_rstall) p_rvalid_stable: assert (!rst_n || (rvalid && rresp == past_rresp && rdata == past_rdata));
+    if (!rst_n) p_no_resp_in_reset: assert (!bvalid && !rvalid);
   end
 
   // reachability: every register read and written with OKAY, and SLVERR on both channels
@@ -95,33 +105,53 @@ module mx_tile_axi_props (
   input logic        take, last, t_out_valid, c_v, beat_hs, job_sent,
   input logic [9:0]  step,
   input logic [3:0]  beat,
-  input logic [31:0] jobs
+  input logic [31:0] jobs,
+  input logic        busy, out_pending,
+  input logic [10:0] pend
 );
   /* verilator lint_off PROCASSINIT */
   logic        seen_reset = 1'b0;
-  logic [3:0]  n16 = '0;                  // C beats since reset, mod 16
+  logic [3:0]  n16 = '0;                  // C beats since aresetn, mod 16 (SOFT_RESET does not clear it)
   logic [7:0]  open_jobs = '0;            // jobs started - jobs finished since reset (saturating)
-  logic        past_stall = 1'b0, past_rst = 1'b0, past_run = 1'b0, past_sent = 1'b0;
+  logic        past_stall = 1'b0, past_rst = 1'b0, past_arst = 1'b0, past_run = 1'b0, past_sent = 1'b0;
   logic [31:0] past_data, past_jobs;
   logic        past_tlast;
-  logic        done_once = 1'b0;
+  logic        done_once = 1'b0;          // cleared by aresetn; a pre-reset job must not satisfy c_two_jobs
+  logic [10:0] pend_g = '0;               // ghost of pend: last-k-steps not yet finished, reseeded on SOFT_RESET
+  logic        busy_g = 1'b0;             // ghost of BUSY, from take/last only
   /* verilator lint_on PROCASSINIT */
 
   always_ff @(posedge aclk) begin
-    if (!aresetn) seen_reset <= 1'b1;
-    if (!rst_n) begin
-      n16 <= '0;
-      open_jobs <= '0;
+    if (!aresetn) begin
+      seen_reset <= 1'b1;
+      n16        <= '0;
+      open_jobs  <= '0;
+      done_once  <= 1'b0;
+      pend_g     <= '0;
+      busy_g     <= 1'b0;
     end else begin
       if (beat_hs) n16 <= n16 + 4'd1;
-      if (take && step == 10'd0 && !job_sent && open_jobs != 8'hFF) open_jobs <= open_jobs + 8'd1;
-      else if (!(take && step == 10'd0) && job_sent && open_jobs != 8'd0) open_jobs <= open_jobs - 8'd1;
-      if (job_sent) done_once <= 1'b1;
+      if (!rst_n) begin
+        // Presented packet that does not finish on this pulse stays one open job. A 16th beat in the pulse
+        // finishes it, so it is not left open (pend uses the same expression).
+        open_jobs <= {7'b0, c_v && !job_sent};
+        pend_g    <= {10'b0, c_v && !job_sent};
+        busy_g    <= 1'b0;
+      end else begin
+        if (take && step == 10'd0 && !job_sent && open_jobs != 8'hFF) open_jobs <= open_jobs + 8'd1;
+        else if (!(take && step == 10'd0) && job_sent && open_jobs != 8'd0) open_jobs <= open_jobs - 8'd1;
+        if (seen_reset && job_sent) done_once <= 1'b1;
+        pend_g <= pend_g + 11'(take && last) - 11'(job_sent);
+        if (take) busy_g <= !last;
+      end
     end
-    past_stall <= seen_reset && rst_n && m_axis_c_tvalid && !m_axis_c_tready;
+    // aresetn, not rst_n: a stall that crosses SOFT_RESET still has to hold. aresetn drops TVALID, so it is not
+    // recorded as a stall.
+    past_stall <= seen_reset && aresetn && m_axis_c_tvalid && !m_axis_c_tready;
     past_data  <= m_axis_c_tdata;
     past_tlast <= m_axis_c_tlast;
     past_rst   <= !rst_n;
+    past_arst  <= !aresetn;
     past_run   <= seen_reset && rst_n;
     past_sent  <= job_sent;
     past_jobs  <= jobs;
@@ -138,11 +168,20 @@ module mx_tile_axi_props (
       if (job_sent) p_results_le_jobs: assert (open_jobs != 8'd0);
 `endif
     end
-    if (past_stall) p_axis_c_stable: assert (m_axis_c_tvalid && m_axis_c_tdata == past_data &&
-                                             m_axis_c_tlast == past_tlast);
+    if (past_stall) p_axis_c_stable: assert (!aresetn || (m_axis_c_tvalid && m_axis_c_tdata == past_data &&
+                                                          m_axis_c_tlast == past_tlast));
     if (seen_reset && !rst_n) p_reset_clears_now: assert (!t_out_valid);
-    if (seen_reset && past_rst) p_reset_clears_next: assert (!t_out_valid && !m_axis_c_tvalid && jobs == 32'd0);
+    if (seen_reset && !aresetn) p_cvalid_in_reset: assert (!m_axis_c_tvalid);
+    if (seen_reset && past_arst) p_reset_clears_next_aresetn:
+      assert (!t_out_valid && !m_axis_c_tvalid && jobs == 32'd0 && !done_once);
+    if (seen_reset && past_rst && !past_arst) p_reset_clears_next_soft:
+      assert (!t_out_valid && jobs == 32'd0);
     if (past_run && rst_n) p_jobs_step: assert (jobs == (past_sent ? past_jobs + 32'd1 : past_jobs));
+    if (seen_reset && aresetn) begin
+      p_busy: assert (busy == busy_g);
+      p_pend_ghost: assert (pend == pend_g);
+      p_out_pending: assert (out_pending == (pend_g != 11'd0));
+    end
 
     c_take:     cover (seen_reset && rst_n && take);
     c_job_done: cover (seen_reset && rst_n && job_sent);
