@@ -6,9 +6,8 @@ from pathlib import Path
 import cocotb
 from cocotb.triggers import Timer
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-from model.vecio import read_add  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import ROOT, read_add  # noqa: E402
 
 
 async def run(dut, name):

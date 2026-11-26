@@ -1,20 +1,20 @@
 """cocotb tests for rtl/mx_tile.sv (contracts/mx_tile.md section 5), FMT from the environment (0, 1, 2).
-Expected C values come only from vectors/p3/tile_f<FMT>_*.tvec."""
+Expected C values come only from vectors/p3/tile_f<FMT>_*.tvec.
+
+test_mx_tile_axi.py imports bus, jobs and contract_latency from this module.
+"""
 import os
 import random
 import sys
-from collections import deque
 from pathlib import Path
 
 import cocotb
-from cocotb.clock import Clock
-from cocotb.triggers import ReadOnly, RisingEdge
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bench import HandshakeBench  # noqa: E402
+from common import ROOT, read_tvec, timing  # noqa: E402
 from model import mx8ref as m8  # noqa: E402
 from model.mxref import pack_elems  # noqa: E402
-from model.vecio import read_tvec  # noqa: E402
 
 FMT = int(os.environ.get("FMT", "0"))
 EW = 128 if FMT == 0 else 256
@@ -52,111 +52,56 @@ def words(v):
     return tuple((v >> (32 * n)) & 0xFFFFFFFF for n in range(16))
 
 
-class TileBench:
-    """Driver + monitor + in-order scoreboard of whole C results. Drives after each rising edge, samples in ReadOnly."""
+def contract_latency(unit):
+    return timing(unit, FMT)["latency"]
+
+
+class TileBench(HandshakeBench):
+    """One C result per accepted last k-step, compared word by word."""
+
+    tail_cycles = 5
+    pending_left = "{n} results never came out"
 
     def __init__(self, dut):
-        self.dut = dut
-        self.pending = deque()
-        self.got = []
-        self.errors = []
-        self.prev_stall = None
-        self.in_reset = False
-        self.cycles_since_reset = None
+        spec = timing("mx_tile", FMT)
+        super().__init__(dut, spec["latency"], spec["blocks_per_cycle"])
 
-    async def start(self):
+    def idle(self):
         d = self.dut
         d.in_valid.value = 0
         d.in_last.value = 0
         d.out_ready.value = 1
         d.a_blks.value = 0
         d.b_blks.value = 0
-        cocotb.start_soon(Clock(d.clk, 10, unit="ns").start())
-        await self.reset(3)
 
-    async def reset(self, cycles):
-        self.in_reset = True
-        for _ in range(cycles):
-            await self.cycle(None, 1)
-        self.in_reset = False
-        self.pending.clear()
-        self.prev_stall = None
-        self.cycles_since_reset = 0
-
-    async def cycle(self, drive, out_ready):
-        await RisingEdge(self.dut.clk)
+    def drive(self, txn):
         d = self.dut
-        d.rst_n.value = 0 if self.in_reset else 1
-        if drive is None:
+        if txn is None:
             d.in_valid.value = 0
-        else:
-            a, b, last, _ = drive
-            d.in_valid.value = 1
-            d.a_blks.value = a
-            d.b_blks.value = b
-            d.in_last.value = last
-        d.out_ready.value = out_ready
-        await ReadOnly()
-        in_ready = int(d.in_ready.value)
-        out_valid = int(d.out_valid.value)
-        out = words(int(d.out_c.value)) if out_valid else None
+            return
+        a, b, last, _ = txn
+        d.in_valid.value = 1
+        d.a_blks.value = a
+        d.b_blks.value = b
+        d.in_last.value = last
 
-        if self.in_reset or self.cycles_since_reset == 0:
-            if out_valid:
-                self.errors.append("out_valid high during/just after reset")
-        if self.in_reset:
-            if in_ready:
-                self.errors.append("in_ready high during reset")
-            return False
-        if self.cycles_since_reset is not None:
-            self.cycles_since_reset += 1
+    def sample_out(self):
+        return words(int(self.dut.out_c.value))
 
-        if self.prev_stall is not None and (not out_valid or out != self.prev_stall):
-            self.errors.append("out_c/out_valid changed under backpressure")
-        self.prev_stall = out if (out_valid and not out_ready) else None
+    def on_accept(self, txn):
+        if txn[2]:
+            self.pending.append(txn[3])
 
-        if out_valid and out_ready:
-            if not self.pending:
-                self.errors.append("spurious result")
-            else:
-                exp = self.pending.popleft()
-                self.got.append((exp, out))
-                if exp != out and len(self.errors) < 10:
-                    bad = [n for n in range(16) if exp[n] != out[n]]
-                    self.errors.append(f"result #{len(self.got) - 1}: C[{bad[0] // 4}][{bad[0] % 4}] expected "
-                                       f"{exp[bad[0]]:08x} got {out[bad[0]]:08x} ({len(bad)} words differ)")
-        accepted = drive is not None and in_ready == 1
-        if accepted and drive[2]:
-            self.pending.append(drive[3])
-        return accepted
+    def format_stall(self, out):
+        return "out_c/out_valid changed under backpressure"
 
-    async def send_all(self, st, p_valid=1.0, p_ready=1.0, rng=None):
-        rng = rng or random.Random(0)
-        i = 0
-        while i < len(st):
-            drive = st[i] if rng.random() < p_valid else None
-            if await self.cycle(drive, int(rng.random() < p_ready)):
-                i += 1
-        await self.drain()
+    def format_spurious(self, out):
+        return "spurious result"
 
-    async def drain(self, limit=2000):
-        for _ in range(limit):
-            if not self.pending:
-                break
-            await self.cycle(None, 1)
-        for _ in range(5):
-            await self.cycle(None, 1)
-
-    def check(self, n):
-        assert not self.errors, "\n".join(self.errors[:10])
-        assert not self.pending, f"{len(self.pending)} results never came out"
-        assert len(self.got) == n, f"got {len(self.got)} results, expected {n}"
-
-
-def contract_latency(unit):
-    sys.path.insert(0, str(ROOT / "tools"))
-    from synth_metrics import timing
-    return timing(unit, FMT)["latency"]
+    def format_mismatch(self, exp, out):
+        bad = [n for n in range(16) if exp[n] != out[n]]
+        return (f"result #{len(self.got) - 1}: C[{bad[0] // 4}][{bad[0] % 4}] expected "
+                f"{exp[bad[0]]:08x} got {out[bad[0]]:08x} ({len(bad)} words differ)")
 
 
 @cocotb.test()
@@ -175,7 +120,7 @@ async def test_latency(dut):
         n = 0
         while not int(dut.out_valid.value):
             n += 1
-            assert n <= 3 * lat, "no result"
+            assert n <= tb.handshake_limit(), "no result"
             await tb.cycle(None, 1)
         assert n == lat, f"KB={kb}: out_valid {n} cycles after the last k-step, contract says {lat}"
         await tb.drain()
@@ -220,8 +165,12 @@ async def test_tile_back_to_back(dut):
 
 @cocotb.test()
 async def test_tile_signed_zero(dut):
-    """The fold starts from +0: -0 block results give +0 in C, never -0."""
-    js = [j for j in jobs("directed") if j.kind.startswith("neg_zero")]
+    """The fold starts from +0: a -0 block result at k = 0 gives +0 in C, never -0.
+
+    neg_zero_first is the directed job whose k = 0 block result is -0, so an accumulator
+    that starts from -0 or from that first result cannot hide behind +0 + (-0) (review I14).
+    """
+    js = [j for j in jobs("directed") if j.kind == "neg_zero_first"]
     assert js and any(w == 0 for j in js for w in j.c)
     assert not any(w == 0x80000000 for j in js for w in j.c)
     tb = TileBench(dut)
@@ -241,10 +190,8 @@ async def test_tile_reset_midjob(dut):
     tb = TileBench(dut)
     await tb.start()
     st = steps(done) + steps(half)[:4]
-    i = 0
-    while i < len(st):
-        if await tb.cycle(st[i], 0):
-            i += 1
+    for s in st:
+        await tb.accept(s, 0)
     for _ in range(6):
         await tb.cycle(None, 0)
     assert int(dut.out_valid.value) == 1 and not tb.got
