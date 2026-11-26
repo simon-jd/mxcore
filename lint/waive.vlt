@@ -20,6 +20,4 @@ lint_off -rule UNUSEDSIGNAL -file "*fp32_add.sv" -lines 25
 lint_off -rule DECLFILENAME -file "*mx_tile_axi_props.sv"
 // awaddr and araddr are the full AXI-Lite addresses. The properties use the word address [7:2]; [1:0] are the
 // byte lanes and are not part of the check.
-lint_off -rule UNUSEDSIGNAL -file "*mx_tile_axi_props.sv" -lines 24
-// `last` and `c_v` are tile signals the bind connects. The assertions use beat_hs and job_sent instead.
-lint_off -rule UNUSEDSIGNAL -file "*mx_tile_axi_props.sv" -lines 95
+lint_off -rule UNUSEDSIGNAL -file "*mx_tile_axi_props.sv" -lines 32
