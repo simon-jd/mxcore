@@ -1,6 +1,7 @@
 """PPA tooling (phase 3, Task 21; review finding M2): latency and throughput come from the timing table in
-contracts/mx_tile.md section 7, never from constants in tools/synth_metrics.py. The dot-unit rows must equal the LAT of
-the formally proved p_bounded_latency properties; scripts/synth.sh maps each design to its config and output dir."""
+contracts/mx_tile.md section 7 (parsed by model/timing.py), never from constants in tools/synth_metrics.py. The
+dot-unit rows must equal the LAT of the formally proved p_bounded_latency properties; scripts/synth.sh maps each design
+to its config and output dir."""
 import json
 import os
 import re
@@ -10,14 +11,15 @@ from pathlib import Path
 
 import pytest
 
+from model.timing import timing
+
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
-import synth_metrics  # noqa: E402
 
 
 def test_no_hardcoded_latency():
     src = (ROOT / "tools/synth_metrics.py").read_text()
     assert not re.search(r"^LAT\s*=|^CPB\s*=", src, re.M), "latency/throughput must come from the contract table"
+    assert "## 7. Timing" not in src and "from model.timing import timing" in src, "one parser: model/timing.py"
 
 
 @pytest.mark.parametrize("arch", [0, 1])
@@ -26,24 +28,24 @@ def test_mx_dot_latency_matches_proved_lat(arch):
     m = re.search(r"localparam int LAT = \(ARCH == 1\) \? (\d+) : (\d+);", props)
     assert m
     lat = int(m.group(1)) if arch == 1 else int(m.group(2))
-    assert synth_metrics.timing("mx_dot", arch)["latency"] == lat
+    assert timing("mx_dot", arch)["latency"] == lat
 
 
 @pytest.mark.parametrize("fmt", [1, 2])
 def test_mx_dot8_latency_matches_proved_lat(fmt):
     m = re.search(r"localparam int LAT = (\d+);", (ROOT / "rtl/mx_dot8_props.sv").read_text())
     assert m
-    assert synth_metrics.timing("mx_dot8", fmt)["latency"] == int(m.group(1))
+    assert timing("mx_dot8", fmt)["latency"] == int(m.group(1))
 
 
 def test_timing_rows():
-    assert synth_metrics.timing("mx_dot", 0)["blocks_per_cycle"] == 0.25
+    assert timing("mx_dot", 0)["blocks_per_cycle"] == 0.25
     for fmt in (0, 1, 2):   # tile = input register + dot unit + accumulator; AXI adds the serializer register
-        lat = 2 + synth_metrics.timing("mx_dot" if fmt == 0 else "mx_dot8", 1 if fmt == 0 else fmt)["latency"]
-        assert synth_metrics.timing("mx_tile", fmt) == {"latency": lat, "blocks_per_cycle": 16.0}
-        assert synth_metrics.timing("mx_tile_axi", fmt)["latency"] == lat + 1
+        lat = 2 + timing("mx_dot" if fmt == 0 else "mx_dot8", 1 if fmt == 0 else fmt)["latency"]
+        assert timing("mx_tile", fmt) == {"latency": lat, "blocks_per_cycle": 16.0}
+        assert timing("mx_tile_axi", fmt)["latency"] == lat + 1
     with pytest.raises(KeyError):
-        synth_metrics.timing("mx_dot8", 0)
+        timing("mx_dot8", 0)
 
 
 def fake_run(tmp_path, area=1000.0, wns=-50.0):

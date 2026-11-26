@@ -8,30 +8,23 @@ usage: tools/synth_metrics.py OUTDIR DESIGN PARAM PERIOD_PS [PROVENANCE]   DESIG
 Prints one line of key=value and writes OUTDIR/metrics.json, including commit, dirty and orfs_image (review I18; null
 when not given).
 
-Latency and throughput come from the timing table in contracts/mx_tile.md section 7 (review finding M2: they used to
-be constants here, and ARCH=0's latency was wrong until formal found it). The tests check that table against the
-proved LAT of the dot-unit properties and, for the tile, in simulation.
+Latency and throughput come from the timing table in contracts/mx_tile.md section 7, parsed by model/timing.py
+(review finding M2: they used to be constants here, and ARCH=0's latency was wrong until formal found it). The tests
+check that table against the proved LAT of the dot-unit properties and, for the tile, in simulation.
 """
 import argparse
 import glob
 import json
-import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTRACT = ROOT / "contracts/mx_tile.md"
+sys.path.insert(0, str(ROOT))
+# Also a re-export: tests/cocotb/test_mx_tile.py still does `from synth_metrics import timing`. Refactor step 3
+# switches the bench to model.timing, which removes the re-export's only user.
+from model.timing import timing  # noqa: E402
+
 MACS_PER_BLOCK = 32   # element products per block dot product
-
-
-def timing(unit: str, param: int) -> dict:
-    """{'latency': cycles, 'blocks_per_cycle': peak block dot products started per cycle} for unit at ARCH/FMT
-    param, from contracts/mx_tile.md section 7. KeyError if the table has no such row."""
-    sec = CONTRACT.read_text().split("## 7. Timing", 1)[1]
-    for m in re.finditer(r"^\| (\w+) \| (ARCH|FMT)=([0-9,]+) \| (\d+) \| ([0-9.]+) \|$", sec, re.M):
-        if m.group(1) == unit and str(param) in m.group(3).split(","):
-            return {"latency": int(m.group(4)), "blocks_per_cycle": float(m.group(5))}
-    raise KeyError(f"{unit} {param}: no row in {CONTRACT.name} section 7")
 
 
 def parse_args(argv):
