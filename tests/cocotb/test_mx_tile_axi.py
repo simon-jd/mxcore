@@ -129,6 +129,41 @@ async def test_csr_unmapped_slverr(dut):
 
 
 @cocotb.test()
+async def test_latency(dut):
+    """Contract section 7: the last A/B beats of a job taken in cycle c give the first C beat valid in cycle
+    c+latency (m_axis_c_tready high), and the 16 beats then leave back to back."""
+    from test_mx_tile import contract_latency
+    lat = contract_latency("mx_tile_axi")
+    js = [next(j for j in jobs("directed") if j.kb == kb) for kb in (1, 3)]
+    env = Env(dut)
+    await env.start()
+    log = []
+
+    async def watch():
+        cyc = 0
+        while True:
+            await RisingEdge(env.clk)
+            await ReadOnly()
+            cyc += 1
+            if int(dut.s_axis_a_tvalid.value) and int(dut.s_axis_a_tready.value) and int(dut.s_axis_a_tlast.value):
+                log.append(("last", cyc))
+            if int(dut.m_axis_c_tvalid.value) and int(dut.m_axis_c_tready.value):
+                log.append(("c", cyc))
+
+    cocotb.start_soon(watch())
+    for j in js:
+        await env.job(j)
+        await env.wait_beats(16 * (js.index(j) + 1))
+    env.check(js)
+    for n in range(len(js)):
+        t_last = [c for k, c in log if k == "last"][n]
+        cs = [c for k, c in log if k == "c"][16 * n:16 * n + 16]
+        assert cs[0] - t_last == lat, f"job {n}: first C beat {cs[0] - t_last} cycles after the last beats, " \
+                                      f"contract says {lat}"
+        assert cs == list(range(cs[0], cs[0] + 16)), f"job {n}: C beats not back to back: {cs}"
+
+
+@cocotb.test()
 async def test_jobs_directed(dut):
     js = jobs("directed")
     env = Env(dut)

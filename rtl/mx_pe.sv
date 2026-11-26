@@ -1,13 +1,14 @@
 // mx_pe: one processing element of mx_tile (contracts/mx_tile.md sections 4 and 5).
-// A block dot unit (mx_dot ARCH=1 for FMT 0, mx_dot8 otherwise; both have latency 2 and a registered in_ready),
-// followed by the FP32 accumulator acc = fp32_add_rne(acc, d) (fp32_add_rne(+0, d) at the first k-step of a job)
-// and a one-entry result register that holds the finished C value.
+// A block dot unit (mx_dot ARCH=1, latency 2, for FMT 0; mx_dot8, latency 3, otherwise; both with a registered
+// in_ready), followed by the FP32 accumulator acc = fp32_add_rne(acc, d) (fp32_add_rne(+0, d) at the first k-step
+// of a job) and a one-entry result register that holds the finished C value.
 //
 // Each accepted k-step pushes its (first, last) tag into a 4-entry FIFO; the tag at the head belongs to the result
-// at the dot unit's output (the dot unit holds at most 3 transactions: skid, stage 1, output register). A result
-// with a non-last tag is always consumed into acc. A result with the last tag goes to the result register, so the
-// dot unit is held only while the result register is full and not being read. The next job's k-steps therefore
-// accumulate while a finished C waits to be read.
+// at the dot unit's output. mx_dot holds at most 3 transactions (skid, stage 1, output register), mx_dot8 at most 4
+// (with stage 0); with 4 held, a push only happens in the cycle of a pop, which frees the head slot it overwrites.
+// A result with a non-last tag is always consumed into acc. A result with the last tag goes to the result register,
+// so the dot unit is held only while the result register is full and not being read. The next job's k-steps
+// therefore accumulate while a finished C waits to be read.
 module mx_pe #(
   parameter  int FMT = 0,
   localparam int EW  = (FMT == 0) ? 128 : 256,   // element bits of one block
@@ -31,7 +32,7 @@ module mx_pe #(
 
 `ifdef MX_FORMAL_STUB_PE
   // Formal only (formal/mx_tile.sby): same handshake and latency, data reduced to a tag (formal/mx_dot_stub.sv).
-  mx_dot_stub #(.EW(EW)) u_dot (
+  mx_dot_stub #(.EW(EW), .S0(FMT != 0)) u_dot (
     .clk, .rst_n, .in_valid, .in_ready,
     .a_elems(a_blk[EW-1:0]), .a_scale(a_blk[EW+7:EW]), .b_elems(b_blk[EW-1:0]), .b_scale(b_blk[EW+7:EW]),
     .out_valid(d_valid), .out_ready(d_ready), .out_fp32(d));
@@ -53,7 +54,7 @@ module mx_pe #(
   logic [3:0] f_first, f_last;       // one bit per slot
   logic [1:0] wp, rp;
   /* verilator lint_off UNUSEDSIGNAL */
-  logic [2:0] cnt;                   // occupancy, for assertions only (<= 3 by the dot unit's capacity)
+  logic [2:0] cnt;                   // occupancy, for assertions only (<= 4 by the dot unit's capacity)
   /* verilator lint_on UNUSEDSIGNAL */
   wire push = in_valid && in_ready;
   wire pop  = d_valid && d_ready;

@@ -7,9 +7,10 @@
 // the same control, so their in_ready / res_valid are equal by construction; the tile uses the AND. Each PE has a
 // one-entry result register, so the finished C of one job waits there while the next job accumulates.
 //
-// Timing (no backpressure): a k-step accepted in cycle c reaches the dot units in cycle c+1, its block results leave
-// them in cycle c+3, and acc is updated at the end of cycle c+3. For KB = 1 (or the last k-step of any job), out_valid
-// is high with the job's C in cycle c+4. Throughput: one k-step per cycle; a C result per cycle when KB = 1.
+// Timing (no backpressure; L = dot-unit latency, 2 for FMT 0 and 3 for FMT 1, 2): a k-step accepted in cycle c
+// reaches the dot units in cycle c+1, its block results leave them in cycle c+1+L, and acc is updated at the end of
+// that cycle. For KB = 1 (or the last k-step of any job), out_valid is high with the job's C in cycle c+2+L (c+4 for
+// FMT 0, c+5 for FMT 1, 2; contracts/mx_tile.md section 7). Throughput: one k-step per cycle; a C result per cycle when KB = 1.
 //
 // Handshake: in_ready = input register empty or moving into the PEs (no combinational path from out_ready). out_valid
 // stays high and out_c stable while out_ready is low. Reset is synchronous, active low; in-progress jobs and

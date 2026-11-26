@@ -126,3 +126,30 @@ Parameter `FMT` as for `mx_tile`. Clock `aclk`, reset `aresetn` (synchronous, ac
 - `vectors/tile_f<FMT>_*.tvec`: per job, the line `j <KB>`, then KB lines
   `k <a0> <sa0> <a1> <sa1> <a2> <sa2> <a3> <sa3> <b0> <sb0> <b1> <sb1> <b2> <sb2> <b3> <sb3>`, then the line
   `c <C00> <C01> … <C33>` (16 × 8 hex). Element blocks use the per-format width above. `#` starts a comment.
+
+## 7. Timing
+
+The single source for latency and throughput. `tools/synth_metrics.py` reads this table for the PPA reports
+(review finding M2), and the tests check it against the design:
+
+- the `mx_dot` and `mx_dot8` rows against the `LAT` of the formally proved `p_bounded_latency` in
+  `rtl/mx_dot_props.sv` and `rtl/mx_dot8_props.sv` (`tests/test_synth_metrics.py`);
+- the `mx_tile` and `mx_tile_axi` rows in simulation (`test_latency` in `tests/cocotb/test_mx_tile.py` and
+  `tests/cocotb/test_mx_tile_axi.py`).
+
+Latency is in cycles with no backpressure: for the dot units, from the accepting edge to `out_valid`; for `mx_tile`,
+from the cycle the last k-step of a job is accepted to the cycle `out_valid` is high with its C; for `mx_tile_axi`,
+from the cycle the last A/B beats are taken to the cycle the first C beat is valid. "Blocks per cycle" is the peak
+number of block dot products started per cycle. For `mx_tile_axi` that peak needs KB ≥ 16, because each job's C
+takes 16 cycles to leave `m_axis_c`.
+
+| unit | param | latency | blocks per cycle |
+|---|---|---:|---:|
+| mx_dot | ARCH=0 | 6 | 0.25 |
+| mx_dot | ARCH=1 | 2 | 1 |
+| mx_dot8 | FMT=1 | 3 | 1 |
+| mx_dot8 | FMT=2 | 3 | 1 |
+| mx_tile | FMT=0 | 4 | 16 |
+| mx_tile | FMT=1,2 | 5 | 16 |
+| mx_tile_axi | FMT=0 | 5 | 16 |
+| mx_tile_axi | FMT=1,2 | 6 | 16 |

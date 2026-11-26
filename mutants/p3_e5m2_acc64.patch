@@ -2,7 +2,7 @@ Mutant p3_e5m2_acc64 [FMT 2]: E5M2 block sum S kept in 64 bits instead of 70 (la
 
 --- a/rtl/mx_dot8.sv
 +++ b/rtl/mx_dot8.sv
-@@ -35,7 +35,7 @@
+@@ -39,7 +39,7 @@
  
    localparam bit E4 = (FMT == 1);
    localparam int U  = E4 ? 9 : 16;     // I unit exponent

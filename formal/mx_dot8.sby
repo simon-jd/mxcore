@@ -1,7 +1,7 @@
 # Formal checks for mx_dot8 (rtl/mx_dot8_props.sv). Run: scripts/formal.sh (all tasks) or
 #   sby -f formal/mx_dot8.sby <task>
 # prove_fN: k-induction of p_out_stable, p_no_spurious_out, p_reset_clears_* (+ helper invariants)
-# bmc_fN:   all properties including p_bounded_latency
+# bmc_fN:   all properties including p_bounded_latency, BMC to depth LAT+4
 # cover_fN: reachability of the cover properties
 [tasks]
 prove_f1 f1 prove
@@ -13,9 +13,9 @@ cover_f2 f2 cover
 
 [options]
 prove: mode prove
-prove: depth 4
+prove: depth 5
 bmc: mode bmc
-bmc: depth 6
+bmc: depth 7
 cover: mode cover
 cover: depth 12
 

@@ -6,9 +6,9 @@
 //                      unless reset is asserted
 //   p_no_spurious_out  an output handshake only happens when an accepted transaction is outstanding since reset
 //   p_reset_clears     out_valid and in_ready are low while rst_n is low, and out_valid is low on the cycle after
-//   p_bounded_latency  with out_ready high and no reset, a transaction accepted at edge t gives out_valid at t+2
+//   p_bounded_latency  with out_ready high and no reset, a transaction accepted at edge t gives out_valid at t+3
 //
-// h_* are helper invariants (outstanding count = skid + stage 1 + output register; skid state) that make the
+// h_* are helper invariants (outstanding count = skid + stage 0 + stage 1 + output register; skid state) that make the
 // safety properties inductive. Everything is gated by seen_reset: the contract requires a reset before use.
 module mx_dot8_props (
   input logic        clk,
@@ -18,12 +18,13 @@ module mx_dot8_props (
   input logic        out_valid,
   input logic        out_ready,
   input logic [31:0] out_fp32,
+  input logic        s0_v,
   input logic        s1_v,
   input logic        o_v,
   input logic        skid_v,
   input logic        rdy_q
 );
-  localparam int LAT = 2;
+  localparam int LAT = 3;
 
   /* verilator lint_off PROCASSINIT */  // initial values define the formal initial state
   logic       seen_reset = 1'b0;
@@ -40,7 +41,7 @@ module mx_dot8_props (
     end
   end
 
-  wire [2:0] held     = 3'(skid_v) + 3'(s1_v) + 3'(o_v);
+  wire [2:0] held     = 3'(skid_v) + 3'(s0_v) + 3'(s1_v) + 3'(o_v);
   wire       front_ok = !(skid_v && rdy_q) && (!skid_v || o_v);  // a full skid stops acceptance; fills only on a stall
 
   // history registers (clocked immediate assertions over explicit history, as in mx_dot_props.sv)
@@ -78,7 +79,7 @@ module mx_dot8_props (
 `endif
 
     c_stall3:     cover (stall_run == 2'd3);
-    c_full:       cover (seen_reset && rst_n && held == 3'd3);
+    c_full:       cover (seen_reset && rst_n && held == 3'd4);
     c_reset_busy: cover (past_busy && !rst_n);
     c_latency:    cover (lat_track[LAT] && rst_n && out_valid);
   end

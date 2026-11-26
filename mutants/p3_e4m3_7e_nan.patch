@@ -2,7 +2,7 @@ Mutant p3_e4m3_7e_nan [FMT 1]: E4M3 0x7E (448) decoded as NaN
 
 --- a/rtl/mx_dot8.sv
 +++ b/rtl/mx_dot8.sv
-@@ -65,7 +65,7 @@
+@@ -69,7 +69,7 @@
      d.sign = c[7];
      d.zero = (c[6:0] == 7'd0);
      if (E4) begin

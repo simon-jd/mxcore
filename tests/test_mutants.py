@@ -58,7 +58,8 @@ def test_mutation_results_match_head():
     text = (ROOT / "docs/results/mutation.md").read_text()
     m = re.search(r"Produced at commit `([0-9a-f]{7,40})`", text)
     assert m, "mutation.md must say 'Produced at commit `<sha>`'"
-    paths = ["rtl/mx_dot.sv", "rtl/mx_dot_props.sv", "mutants/", "tools/mutation.sh"]
+    # Phase-2 patches only (m*.patch); the phase-3 p3_*.patch files have their own staleness test below.
+    paths = ["rtl/mx_dot.sv", "rtl/mx_dot_props.sv", ":(glob)mutants/m*.patch", "tools/mutation.sh"]
     r = git("diff", "--quiet", m.group(1), "HEAD", "--", *paths, check=False)
     assert r.returncode == 0, f"mutation.md is stale: {paths} changed since {m.group(1)}"
     for arch in ("0", "1"):

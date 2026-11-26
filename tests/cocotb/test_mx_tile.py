@@ -153,6 +153,35 @@ class TileBench:
         assert len(self.got) == n, f"got {len(self.got)} results, expected {n}"
 
 
+def contract_latency(unit):
+    sys.path.insert(0, str(ROOT / "tools"))
+    from synth_metrics import timing
+    return timing(unit, FMT)["latency"]
+
+
+@cocotb.test()
+async def test_latency(dut):
+    """Contract section 7: the last k-step of a job accepted in cycle c gives out_valid with its C in cycle c+latency
+    (no backpressure), and not earlier; checked for a KB = 1 job and a KB = 3 job."""
+    lat = contract_latency("mx_tile")
+    tb = TileBench(dut)
+    await tb.start()
+    for kb in (1, 3):
+        job = next(j for j in jobs("directed") if j.kb == kb)
+        st = steps(job)
+        for s in st[:-1]:
+            assert await tb.cycle(s, 1)
+        assert await tb.cycle(st[-1], 1), "in_ready low with the tile idle"
+        n = 0
+        while not int(dut.out_valid.value):
+            n += 1
+            assert n <= 3 * lat, "no result"
+            await tb.cycle(None, 1)
+        assert n == lat, f"KB={kb}: out_valid {n} cycles after the last k-step, contract says {lat}"
+        await tb.drain()
+    tb.check(2)
+
+
 @cocotb.test()
 async def test_tile_directed(dut):
     js = jobs("directed")

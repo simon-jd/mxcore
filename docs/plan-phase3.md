@@ -147,6 +147,13 @@ itself is not edited.
   - a normaliser/rounder with guard and sticky over the full width.
 
   Pipeline it as needed to meet the tile clock (Task 21). Record the depth.
+
+  Depth recorded (Task 21): 3 stages, latency 3. Unsplit it missed 1100 ps by about 350 ps.
+  - Stage 0: decode, 32 one's-complement products, two tree levels and the flags.
+  - Stage 1: three tree levels, the deferred +nneg correction, |S| and the leading one.
+  - Stage 2: rounding.
+
+  Both formats then meet 1100 ps (see `docs/results/ppa_p3.md`).
 - [x] Verify: `make cocotb8 FMT=1` and `FMT=2` pass 4/4 bit-exact; commit `h1p3: mx_dot8 RTL`.
 
 ### Task 14: `fp32_add` RTL
