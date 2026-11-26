@@ -98,6 +98,20 @@ def test_expected_matches_model():
             assert mx_dot_bits(unpack_elems(a), sa, unpack_elems(b), sb) == e
 
 
+def test_top_level_vec_files_are_mxfp4():
+    """../contracts/mx_dot.md ('Vector files (mxcore/vectors/*.vec)') makes every vectors/*.vec an MXFP4 file, and the
+    H3 project feeds each of them to its MXFP4 checker; files in other formats live in subdirectories."""
+    names = sorted(p.name for p in (ROOT / "vectors").glob("*.vec"))
+    assert {"directed.vec", "random_s1.vec"} <= set(names)
+    bad = []
+    for name in names:
+        try:
+            vecio.read_vec(ROOT / "vectors" / name)
+        except ValueError:
+            bad.append(name)
+    assert not bad, f"not MXFP4 .vec files: {bad}"
+
+
 def test_committed_size():
     total = sum(p.stat().st_size for p in (ROOT / "vectors").glob("*.vec"))
     assert total <= 20 * 1024 * 1024
