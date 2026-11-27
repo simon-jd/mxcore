@@ -353,5 +353,5 @@ P* path. An RTL change to the tile, `mx_dot8` or `fp32_add` repeats the affected
 - `docs/review/phase3.md` (one page: decisions, what was tried, numbers, open questions);
 - `STATUS.md` → `STATE: DONE`.
 
-- [ ] `make regress` (and `MUTATION=1` once) from a clean clone passes. `make test` passes, including the staleness
-  and frozen-interface checks. Commit `h1p3: wrap-up`.
+- [x] `make regress` (and `MUTATION=1` once) from a clean clone passes. `make test` passes, including the staleness
+  and frozen-interface checks. Commit `h1p3: wrap-up`. (`docs/results/regress.md`: PASS, 7613 s, at c405294.)
