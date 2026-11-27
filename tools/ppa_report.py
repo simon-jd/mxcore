@@ -685,11 +685,12 @@ def _pstar_block(record):
     if remainder > 0:
         rest = (
             f"The remaining {remainder:.2f} ps is {remainder / mean:.1f} cells at the path's "
-            f"{mean:.2f} ps mean, out of the {depth - run_cells} path cells outside the runs. Those cells "
-            "still hold the alignment-mask decrement (line 45), the 32-bit `be`/`lsb` arithmetic and the "
-            "sticky-mask decrement (lines 52-62) and the separate 32-bit rounding and packing add (line 66). "
-            "A decoded mask, a narrow shift-amount path and rounding folded into the significand add each "
-            "take one carry-propagate stage off the path."
+            f"{mean:.2f} ps mean, out of the {depth - run_cells} path cells outside the runs. It has to come "
+            "from serial operations the run measure does not isolate. The RTL on this cone also has the "
+            "alignment-mask decrement (line 45), the 32-bit `be`/`lsb` arithmetic and the sticky-mask "
+            "decrement (lines 52-62) and the separate 32-bit rounding and packing add (line 66); a decoded "
+            "mask, a narrow shift-amount path or rounding folded into the significand add each remove a "
+            "carry-propagate stage."
         )
     else:
         rest = "The runs alone account for more than that."
@@ -759,7 +760,7 @@ def _pstar_block(record):
         f"results, still one accumulation per cycle) is expected to cut P* by 20% or more, that is by at "
         f"least {twenty:.0f} ps from {period:.0f} ps. Estimate from the runs above: the carry/ripple runs in "
         f"parallel-prefix form (ceil(log2(n+1)) levels for an n-cell run, at that run's own mean cell delay) "
-        f"take out about {est['prefix_ps']:.2f} ps. The wide OR/AND run right after the operand select is "
+        f"take out about {est['prefix_ps']:.2f} ps. The wide OR/AND run, near the start of the path (excerpt), is "
         "already a reduction tree; it is consistent with the 31-bit magnitude compare that lines 32-43 put "
         "in front of the exponent subtract, and computing the exponent difference alongside that compare "
         f"takes it off the path: {est['reorder_ps']:.2f} ps. Together {est['total_ps']:.2f} ps. {rest} "
