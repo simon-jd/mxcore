@@ -180,6 +180,44 @@ mut_select_patches 'mutants/m*.patch' ARCH 1
     assert all("p3_" not in n for n in names)
 
 
+def test_mutation_doc_names_classify_failed_for_the_classifier():
+    """CLASSIFY-FAILED is a classifier crash. A checker with no usable log is invalid."""
+    text = (ROOT / "docs/results/mutation.md").read_text()
+    assert "checker that crashes" not in text
+    assert "classifier that exits non-zero or prints nothing" in text
+
+
+def test_extract_archives_head_not_the_worktree(tmp_path):
+    """mut_extract is git archive of HEAD. A worktree edit, and .git, stay out of the scratch."""
+    tracked = ROOT / "tools/mut_classify.py"
+    original = tracked.read_text()
+    marker = "\n# worktree-only marker\n"
+    tracked.write_text(original + marker)
+    script = r"""
+set -euo pipefail
+source tools/mut_lib.sh
+mut_init
+OUT=$1
+mut_extract probe
+test ! -e "$S/.git"
+test -L "$S/.tools"
+test -L "$S/.venv"
+git -C "$ROOT" show "$HEAD_SHA:tools/mut_classify.py" > "$1/from_head.py"
+cmp -s "$S/tools/mut_classify.py" "$1/from_head.py"
+"""
+    try:
+        r = subprocess.run(
+            ["bash", "-c", script, "bash", str(tmp_path)],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+    finally:
+        tracked.write_text(original)
+    assert r.returncode == 0, r.stderr
+    scratch = (tmp_path / "probe" / "tools" / "mut_classify.py").read_text()
+    assert marker not in scratch
+    assert scratch == original
+
+
 def test_archive_lines_match_head_list():
     script = r"""
 set -euo pipefail
