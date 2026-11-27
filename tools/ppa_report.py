@@ -103,12 +103,20 @@ def parse_setup_path(text: str) -> dict:
         m = re.search(rf"(-?[\d.]+)\s+-?[\d.]+\s+{label}", section)
         return float(m.group(1)) if m else None
 
-    launch = q_time = None
+    launch = q_time = cone_start = None
     cells = []
-    seen_q = False
+    in_cone = False
     for ln in section.splitlines():
         if "data arrival time" in ln:
             break
+        # An input-port path has no launch flop. The constraint's external
+        # delay is not cell delay; the mapped cone starts after that line.
+        if "input external delay" in ln:
+            tm = re.search(r"(-?[\d.]+)\s+(-?[\d.]+)\s+[\^v]", ln)
+            if tm:
+                cone_start = float(tm.group(2))
+            in_cone = True
+            continue
         dm = re.search(r"(-?[\d.]+)\s+(-?[\d.]+)\s+[\^v]\s+(\S+)", ln)
         if not dm:
             continue
@@ -117,11 +125,13 @@ def parse_setup_path(text: str) -> dict:
             launch = time
         if pin.startswith(start.group(1)) and pin.endswith(("/Q", "/QN")):
             q_time = time
-            seen_q = True
+            cone_start = time
+            in_cone = True
             continue
-        if seen_q:
-            tm = re.search(r"\(([A-Za-z0-9_]+)\)", ln)
-            cells.append((delay, tm.group(1) if tm else "?"))
+        if not in_cone or pin == start.group(1):
+            continue
+        tm = re.search(r"\(([A-Za-z0-9_]+)\)", ln)
+        cells.append((delay, tm.group(1) if tm else "?"))
 
     def family(typ):
         if typ.startswith(("FA", "HA")):
@@ -138,7 +148,7 @@ def parse_setup_path(text: str) -> dict:
         key = prefix.group(0) if prefix else typ
         hist[key] = hist.get(key, 0.0) + delay
     arrival_ps = float(arrival.group(1))
-    comb = None if q_time is None else arrival_ps - q_time
+    comb = None if cone_start is None else arrival_ps - cone_start
     startpoint, endpoint = start.group(1), endp.group(1)
     same_pe = ".u_pe." in startpoint and ".u_pe." in endpoint and (
         startpoint.split(".u_pe.")[0] == endpoint.split(".u_pe.")[0])
@@ -169,20 +179,33 @@ def _bounds(start, end, acc):
         return ("per-PE single-cycle fp32_add. The tag-FIFO read pointer selects the accumulator "
                 "operand (first k-step adds zero) and whether the sum is written to acc or res, "
                 "and the path ends in that register. The combinational cone is fp32_add.")
-    if "s0_" in end:
+    if "s0_" in end and "skid" in start:
         return ("mx_dot8 stage 0: decode, the 32 products and the first two adder-tree levels, "
                 "from the skid-buffer valid to a partial-sum bit.")
+    if "s0_" in end and "$" not in start:
+        return ("mx_dot8 stage 0: decode, the 32 products and the first two adder-tree levels, "
+                "from an input port to a partial-sum bit.")
+    if "s0_" in end:
+        return ("mx_dot8 stage 0: decode, the 32 products and the first two adder-tree levels, "
+                "from the launching register to a partial-sum bit.")
     if end.startswith("out_fp32") or "s1_" in start:
         return "mx_dot8 stage 2: normalise and round, from the stage-1 sign/magnitude register to out_fp32."
     return "see the startpoint and endpoint; the path is not the tile accumulator loop."
 
 
 def parse_cellmix(text: str) -> dict:
-    """Prefix areas (µm²) from a Yosys `stat` report, plus the chip area."""
+    """Prefix areas (µm²) from a Yosys `stat` report, plus the chip area.
+
+    Large areas are printed as 1.12E+03. The summary row named ``cells`` is not a gate.
+    """
+    area = r"\d+(?:\.\d+)?(?:[eE][-+]?\d+)?"
     mix = {}
-    for m in re.finditer(r"^\s+\d+\s+([\d.]+)\s+\d+\s+[\d.]+\s+(\S+)\s*$", text, re.M):
-        prefix = re.match(r"[A-Za-z]+", m.group(2))
-        key = prefix.group(0) if prefix else m.group(2)
+    for m in re.finditer(rf"^\s+\d+\s+({area})\s+\d+\s+{area}\s+(\S+)\s*$", text, re.M):
+        name = m.group(2)
+        if "_" not in name:
+            continue
+        prefix = re.match(r"[A-Za-z]+", name)
+        key = prefix.group(0) if prefix else name
         mix[key] = mix.get(key, 0.0) + float(m.group(1))
     chip = re.search(r"Chip area for module '\\?\w+': ([\d.]+)", text)
     out = {k: round(v, 3) for k, v in sorted(mix.items())}
@@ -410,6 +433,7 @@ def _paragraphs(records, area):
             flops = delta.get("DFFHQNx", 0.0)
             align_keys = ("AND", "AO", "AOI", "NAND", "NOR", "OA", "OAI", "OR")
             align = sum(delta.get(k, 0.0) for k in align_keys)
+            align_name = "/".join(align_keys)
             lines.append(
                 "The synthesis cell mix of those two runs (Yosys `stat` in `synth_stat.txt`, "
                 f"chip area {e4['synth_cellmix_um2'].get('chip')} and {e5['synth_cellmix_um2'].get('chip')} µm², "
@@ -417,11 +441,11 @@ def _paragraphs(records, area):
                 f"Prefixes that grow by more than 1 µm²: {top}. "
                 f"XNOR and XOR grow by {multiply:.1f} µm², full-adder and half-adder cells by {fa:.1f} µm² "
                 f"({fa / total * 100:.0f}% of the {total:.1f} µm² difference), DFFHQNx by {flops:.1f} µm², "
-                f"and AND/AO/OA/NAND/NOR/OR together by {align:.1f} µm². "
+                f"and {align_name} together by {align:.1f} µm². "
                 "E5M2 forms a 3×3-bit mantissa product shifted into a 70-bit sum; E4M3 forms a 4×4-bit "
                 "product into a 42-bit sum (`rtl/mx_dot8.sv`). The XNOR/XOR growth is the mantissa multiply, "
                 "FAx/HAxp is the carry tree, the extra flip-flops hold the wider stage-0 partial sums, and "
-                "the AND/AO/OA/NAND/NOR/OR growth is the alignment into that wider tree. "
+                f"the {align_name} growth is the alignment into that wider tree. "
                 "The multiply cells and the alignment cells each grow by more than the carry cells."
             )
             lines.append("")

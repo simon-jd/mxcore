@@ -38,15 +38,24 @@
   "data_required_ps": 1074.65,
   "launch_clk_ps": null,
   "clk_to_q_ps": null,
-  "combinational_ps": null,
+  "combinational_ps": 877.89,
   "setup_ps": -0.76,
   "crpr_ps": 0.0,
-  "fa_ha_ps": 0.0,
-  "buffer_ps": 0.0,
-  "other_logic_ps": 0.0,
-  "cell_delay_ps": {},
+  "fa_ha_ps": 191.29,
+  "buffer_ps": 76.42,
+  "other_logic_ps": 610.22,
+  "cell_delay_ps": {
+   "AO": 211.26,
+   "OA": 195.91,
+   "FAx": 119.21,
+   "OR": 81.74,
+   "HAxp": 72.08,
+   "INVx": 66.02,
+   "AND": 47.74,
+   "XNOR": 46.58
+  },
   "accumulator_loop": false,
-  "bounds": "mx_dot8 stage 0: decode, the 32 products and the first two adder-tree levels, from the skid-buffer valid to a partial-sum bit."
+  "bounds": "mx_dot8 stage 0: decode, the 32 products and the first two adder-tree levels, from an input port to a partial-sum bit."
  },
  "experiment": null,
  "synth_cellmix_um2": {

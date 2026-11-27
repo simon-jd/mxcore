@@ -5,6 +5,7 @@ on a clean tree with the image in scripts/env.sh, or is a reused run whose synth
 between its commit and HEAD. Latency and throughput come from contracts/mx_tile.md section 7.
 """
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -226,3 +227,76 @@ def test_cellmix_parser_sums_prefixes():
     assert mix["FAx"] == pytest.approx(211.06)
     assert mix["HAxp"] == pytest.approx(140.012)
     assert mix["chip"] == pytest.approx(2293.492, abs=0.01)
+    assert "cells" not in mix
+
+
+def test_cellmix_parser_reads_scientific_notation():
+    """Yosys prints large areas as 1.12E+03. Those rows are cell area too."""
+    text = """
+    192085 2.04E+04   192085 2.04E+04 cells
+    12855 1.12E+03    12855 1.12E+03   AND2x2_ASAP7_75t_R
+    11422  1.5E+03    11422  1.5E+03   HAxp5_ASAP7_75t_R
+     1034   211.06     1034   211.06   FAx1_ASAP7_75t_R
+   Chip area for module '\\mx_tile_axi': 20393.687520
+"""
+    mix = parse_cellmix(text)
+    assert mix["AND"] == pytest.approx(1120.0)
+    assert mix["HAxp"] == pytest.approx(1500.0)
+    assert mix["FAx"] == pytest.approx(211.06)
+    assert "cells" not in mix
+
+
+def test_input_port_path_keeps_the_cell_split_and_is_not_the_skid():
+    text = """
+finish report_checks -path_delay max
+Startpoint: b_elems[3] (input port clocked by core_clock)
+Endpoint: s0_ps[39]$_DFFE_PP_
+                          0.00    0.00   clock core_clock (rise edge)
+                        200.00  200.00 v input external delay
+     1    2.43    0.00    0.00  200.00 v b_elems[3] (in)
+                  0.86    0.27  200.27 v input518/A (BUFx6f_ASAP7_75t_R)
+     2    2.77    5.71   10.13  210.40 v input518/Y (BUFx6f_ASAP7_75t_R)
+                 10.92    0.28  236.13 ^ _42283_/B (HAxp5_ASAP7_75t_R)
+     2    2.81   33.94   19.00  255.13 v _42283_/CON (HAxp5_ASAP7_75t_R)
+                  7.67    0.05  255.18 v s0_ps[39]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+                               255.18   data arrival time
+                          0.00 1075.41   clock reconvergence pessimism
+                         -0.76 1074.65   library setup time
+                               1074.65   data required time
+                                 -3.24   slack (VIOLATED)
+====
+"""
+    path = parse_setup_path(text)
+    assert path["startpoint"] == "b_elems[3]"
+    assert path["combinational_ps"] == pytest.approx(255.18 - 200.00)
+    assert path["buffer_ps"] == pytest.approx(0.27 + 10.13)
+    assert path["fa_ha_ps"] == pytest.approx(0.28 + 19.00)
+    assert path["launch_clk_ps"] is None
+    assert "skid" not in path["bounds"]
+    assert "input port" in path["bounds"]
+
+
+def test_stored_input_port_path_matches_the_parser():
+    """The FMT1 1000 ps worst path starts at an input, not the skid buffer."""
+    record = next(r for r in records() if r["_file"] == "mx_dot8_f1_p1000.json")
+    path = record["critical_path"]
+    assert path["startpoint"] == "b_elems[3]"
+    assert path["combinational_ps"] == pytest.approx(1077.89 - 200.00)
+    assert path["fa_ha_ps"] > 0
+    assert path["buffer_ps"] > 0
+    assert "skid" not in path["bounds"]
+
+
+def test_alignment_sentence_names_every_prefix_it_sums():
+    text = render(records())
+    match = re.search(r"and ([A-Z0-9/]+) together by ([\d.]+) µm²", text)
+    assert match, text
+    named = match.group(1).split("/")
+    stated = float(match.group(2))
+    by_file = {r["_file"]: r for r in records()}
+    e4 = by_file["mx_dot8_f1_p1050.json"]["synth_cellmix_um2"]
+    e5 = by_file["mx_dot8_f2_p1050.json"]["synth_cellmix_um2"]
+    total = sum(e5.get(k, 0.0) - e4.get(k, 0.0) for k in named)
+    assert stated == pytest.approx(total, abs=0.05)
+    for key in named:
+        assert key in text
