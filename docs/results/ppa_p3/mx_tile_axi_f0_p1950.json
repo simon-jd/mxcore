@@ -100,7 +100,71 @@
   "sta_script": "scripts/sta_paths.sh",
   "sta_commit": "273f1972292a80434f0f4c1e4ec3d01683c92f9f",
   "sta_wns_ps": 0.0,
-  "sta_worst_slack_ps": 18.62
+  "sta_worst_slack_ps": 18.62,
+  "serial_runs": {
+   "runs": [
+    {
+     "class": "wide_or_and",
+     "first": "_218875_",
+     "last": "_218896_",
+     "length": 3,
+     "cell_types": [
+      "OR4x1_ASAP7_75t_R",
+      "OR5x1_ASAP7_75t_R",
+      "OR4x2_ASAP7_75t_R"
+     ],
+     "delay_ps": 111.95
+    },
+    {
+     "class": "carry_ripple",
+     "first": "_219012_",
+     "last": "_264897_",
+     "length": 3,
+     "cell_types": [
+      "AO21x1_ASAP7_75t_R",
+      "OA21x2_ASAP7_75t_R",
+      "OA21x2_ASAP7_75t_R"
+     ],
+     "delay_ps": 60.78
+    },
+    {
+     "class": "carry_ripple",
+     "first": "_229416_",
+     "last": "_229986_",
+     "length": 11,
+     "cell_types": [
+      "OA21x2_ASAP7_75t_R",
+      "OA21x2_ASAP7_75t_R",
+      "OA21x2_ASAP7_75t_R",
+      "OAI21x1_ASAP7_75t_R",
+      "AO21x1_ASAP7_75t_R",
+      "AO21x1_ASAP7_75t_R",
+      "AO221x2_ASAP7_75t_R",
+      "AO21x1_ASAP7_75t_R",
+      "AO21x1_ASAP7_75t_R",
+      "OA211x2_ASAP7_75t_R",
+      "AOI21x1_ASAP7_75t_R"
+     ],
+     "delay_ps": 215.74
+    },
+    {
+     "class": "carry_ripple",
+     "first": "_267115_",
+     "last": "_267123_",
+     "length": 6,
+     "cell_types": [
+      "OA21x2_ASAP7_75t_R",
+      "OA21x2_ASAP7_75t_R",
+      "OA21x2_ASAP7_75t_R",
+      "OA21x2_ASAP7_75t_R",
+      "OA21x2_ASAP7_75t_R",
+      "OA211x2_ASAP7_75t_R"
+     ],
+     "delay_ps": 109.4
+    }
+   ],
+   "total_delay_ps": 497.87
+  }
  },
  "experiment": null,
  "synth_cellmix_um2": {

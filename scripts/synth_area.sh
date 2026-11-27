@@ -11,16 +11,17 @@
 #
 # Writes build/area_hier/<name>.stat and, when every requested design
 # produced a stat, docs/results/ppa_p3/area_hier.json. The sources are
-# rtl/ of HEAD (git archive). Refuses a dirty rtl/ or synth/.
+# rtl/ of HEAD (git archive). Refuses a dirty or untracked rtl/, synth/,
+# scripts/synth_area.sh or scripts/env.sh.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck disable=SC1091
 source "$ROOT/scripts/env.sh"
 
 COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
-dirty="$(git -C "$ROOT" status --porcelain -- rtl synth)"
+dirty="$(git -C "$ROOT" status --porcelain -- rtl synth scripts/synth_area.sh scripts/env.sh)"
 if [ -n "$dirty" ]; then
-  echo "synth_area.sh: rtl/ or synth/ differs from HEAD; refusing" >&2
+  echo "synth_area.sh: rtl/, synth/, scripts/synth_area.sh or scripts/env.sh differs from HEAD; refusing" >&2
   printf '%s\n' "$dirty" >&2
   exit 2
 fi

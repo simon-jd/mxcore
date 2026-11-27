@@ -13,6 +13,9 @@ usage:
       Build one record from OUTDIR/metrics.json, flow.log and the finish report.
   tools/ppa_report.py --attach-sta LOG --out RECORD.json --commit SHA
       Merge the segments printed by scripts/sta_paths.sh into that record.
+  tools/ppa_report.py --attach-serial REPORT --out RECORD.json
+      Store critical_path.serial_runs from the first setup path of REPORT.
+      Every other critical_path field must match a fresh parse of that report.
 """
 import argparse
 import json
@@ -198,6 +201,119 @@ def parse_setup_path(text: str) -> dict:
         "accumulator_loop": acc,
         "bounds": _bounds(startpoint, endpoint, acc),
     }
+
+
+# A serial run is a maximal run of three or more consecutive cone cells of one class.
+# The function name is the liberty cell with its drive suffix removed (OR4x1 -> OR4).
+_CARRY = {
+    "AO21", "OA21", "AOI21", "OAI21", "AO211", "OA211", "AOI211", "OAI211",
+    "AO221", "OA221", "AOI221", "OAI221", "AO31", "OA31",
+}
+_WIDE = {"OR3", "OR4", "OR5", "AND3", "AND4", "AND5", "NOR3", "NAND3"}
+
+
+def _gate_function(typ: str) -> str:
+    m = re.match(r"([A-Za-z]+[0-9]*)x\d", typ)
+    return m.group(1) if m else typ
+
+
+def _gate_class(typ: str):
+    fn = _gate_function(typ)
+    if fn in _CARRY:
+        return "carry_ripple"
+    if fn in _WIDE:
+        return "wide_or_and"
+    return None
+
+
+def _setup_section(text: str) -> str:
+    parts = text.split("finish report_checks -path_delay max")
+    if len(parts) < 2:
+        raise ValueError("finish report has no setup path")
+    body = parts[1]
+    end = body.find("\n====")
+    return body[:end if end > 0 else None]
+
+
+def _cone_output_arcs(section: str):
+    """(instance, liberty name, incremental delay) for each cone output arc.
+
+    The same filter as parse_setup_path: after the launch Q, before data arrival,
+    and only pins _cell_output_arc accepts. Input pins and the endpoint D are not arcs.
+    """
+    start = re.search(r"Startpoint: (\S+)", section)
+    endp = re.search(r"Endpoint: (\S+)", section)
+    if not (start and endp):
+        raise ValueError("setup path is missing startpoint or endpoint")
+    startpoint, endpoint = start.group(1), endp.group(1)
+    in_cone = False
+    for ln in section.splitlines():
+        if "data arrival time" in ln:
+            break
+        if "input external delay" in ln:
+            in_cone = True
+            continue
+        dm = re.search(r"(-?[\d.]+)\s+(-?[\d.]+)\s+[\^v]\s+(\S+)", ln)
+        if not dm:
+            continue
+        delay, pin = float(dm.group(1)), dm.group(3)
+        if pin.startswith(startpoint) and pin.endswith(("/Q", "/QN")):
+            in_cone = True
+            continue
+        if not in_cone or pin == startpoint:
+            continue
+        if not _cell_output_arc(ln, pin, endpoint):
+            continue
+        tm = re.search(r"\(([A-Za-z0-9_]+)\)", ln)
+        yield pin.rsplit("/", 1)[0], (tm.group(1) if tm else "?"), delay
+
+
+def serial_runs_from_report(text: str) -> dict:
+    """Maximal runs of 3+ consecutive cone cells, all carry/ripple or all wide OR/AND."""
+    runs = []
+    current = []
+    current_class = None
+
+    def flush():
+        nonlocal current, current_class
+        if len(current) >= 3:
+            delay = round(sum(item[2] for item in current), 2)
+            runs.append({
+                "class": current_class,
+                "first": current[0][0],
+                "last": current[-1][0],
+                "length": len(current),
+                "cell_types": [item[1] for item in current],
+                "delay_ps": delay,
+            })
+        current = []
+        current_class = None
+
+    for inst, typ, delay in _cone_output_arcs(_setup_section(text)):
+        cls = _gate_class(typ)
+        if cls is None or cls != current_class:
+            flush()
+            if cls is not None:
+                current = [(inst, typ, delay)]
+                current_class = cls
+        else:
+            current.append((inst, typ, delay))
+    flush()
+    total = round(sum(item["delay_ps"] for item in runs), 2)
+    return {"runs": runs, "total_delay_ps": total}
+
+
+def attach_serial_runs(record: dict, report_text: str) -> dict:
+    """Add serial_runs. A reparse that changes any other path field is refused."""
+    fresh = parse_setup_path(report_text)
+    path = record["critical_path"]
+    for key, value in fresh.items():
+        if path.get(key) != value:
+            raise SystemExit(
+                f"reparse changed {key}: stored {path.get(key)!r} fresh {value!r}")
+    path["serial_runs"] = serial_runs_from_report(report_text)
+    record["critical_path"] = path
+    return record
 
 
 def _bounds(start, end, acc):
@@ -1024,8 +1140,23 @@ def main(argv):
     ap.add_argument("--orfs-image")
     ap.add_argument("--dirty", choices=["true", "false"])
     ap.add_argument("--attach-sta", help="sta_paths.sh log to merge into --out")
+    ap.add_argument("--attach-serial", help="finish report whose setup path is stored as serial_runs")
     ap.add_argument("--stdout", action="store_true", help="print the report instead of writing it")
     args = ap.parse_args(argv)
+    if args.attach_serial:
+        if not args.out:
+            raise SystemExit("--attach-serial needs --out")
+        out = Path(args.out)
+        record = json.loads(out.read_text())
+        report_text = Path(args.attach_serial).read_text(errors="replace")
+        attach_serial_runs(record, report_text)
+        out.write_text(json.dumps(record, indent=1) + "\n")
+        runs = record["critical_path"]["serial_runs"]
+        print(f"attached {len(runs['runs'])} serial runs, total {runs['total_delay_ps']} ps, to {out}")
+        for run in runs["runs"]:
+            print(f"  {run['class']} len {run['length']} {run['delay_ps']} ps "
+                  f"{run['first']} .. {run['last']}")
+        return 0
     if args.attach_sta:
         if not args.out or not args.commit:
             raise SystemExit("--attach-sta needs --out and --commit")

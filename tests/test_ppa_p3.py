@@ -19,11 +19,13 @@ from tools.ppa_report import (
     k_steps_per_cycle,
     load_records,
     orfs_image,
+    attach_serial_runs,
     attach_sta,
     parse_cellmix,
     parse_setup_path,
     parse_sta_log,
     render,
+    serial_runs_from_report,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -375,13 +377,13 @@ def test_area_hier_provenance_and_not_a_run_record():
     area = json.loads((ROOT / "docs/results/ppa_p3/area_hier.json").read_text())
     assert area["dirty"] is False
     assert area["orfs_image"] == orfs_image()
-    files = [
-        "rtl/mx_dot.sv", "rtl/mx_dot8.sv", "rtl/fp32_add.sv", "rtl/mx_pe.sv",
-        "rtl/mx_tile.sv", "rtl/mx_csr.sv", "rtl/mx_tile_axi.sv", "scripts/synth_area.sh",
-    ]
     diff = subprocess.run(
-        ["git", "diff", "--quiet", area["commit"], "HEAD", "--", *files], cwd=ROOT)
+        ["git", "diff", "--quiet", area["commit"], "HEAD", "--",
+         "rtl", "scripts/synth_area.sh", "scripts/env.sh"], cwd=ROOT)
     assert diff.returncode == 0, f"area_hier inputs differ since {area['commit']}"
+    script = (ROOT / "scripts/synth_area.sh").read_text()
+    status = "status --porcelain -- rtl synth scripts/synth_area.sh scripts/env.sh"
+    assert status in script, "synth_area.sh must refuse a dirty copy of itself or scripts/env.sh"
 
 
 def _sta_log(body):
@@ -496,3 +498,81 @@ def test_pstar_analysis_states_depth_split_and_headroom():
         head = part.splitlines()[0] if part.startswith("### `mx_tile") else ""
         if head.startswith("### `mx_tile") and "mx_tile_axi_f0_p1950" not in head:
             assert "not analysed beyond the cell-class split" in part
+
+
+_SERIAL_PATH = """
+finish report_checks -path_delay max
+Startpoint: rp$_DFF_
+Endpoint: res$_DFF_
+   3.01  10.00 ^ rp$_DFF_/CLK (DFFHQNx2_ASAP7_75t_R)
+  50.00  60.00 ^ rp$_DFF_/QN (DFFHQNx2_ASAP7_75t_R)
+  10.00  70.00 v _a_/Y (OR4x1_ASAP7_75t_R)
+  11.00  81.00 v _b_/Y (OR5x1_ASAP7_75t_R)
+  12.00  93.00 v _c_/Y (OR4x2_ASAP7_75t_R)
+   5.00  98.00 v _buf_/Y (BUFx2_ASAP7_75t_R)
+   4.00 102.00 v _d_/Y (OA21x2_ASAP7_75t_R)
+   4.00 106.00 v _e_/Y (OA21x2_ASAP7_75t_R)
+   6.00 112.00 v _f_/Y (AO21x1_ASAP7_75t_R)
+   1.00 113.00 v _g_/Y (AND2x2_ASAP7_75t_R)
+   7.00 120.00 v _h_/Y (AND4x1_ASAP7_75t_R)
+   8.00 128.00 v _i_/Y (AND5x1_ASAP7_75t_R)
+   9.00 137.00 v _j_/Y (AND3x1_ASAP7_75t_R)
+   0.07 137.07 v res$_DFF_/D (DFFHQNx1_ASAP7_75t_R)
+        137.07   data arrival time
+        200.00   data required time
+        62.93   slack (MET)
+====
+"""
+
+
+def test_serial_runs_need_three_cone_cells_of_one_class():
+    """Two cells of a class are not a run. A buffer splits runs. The endpoint D is not a cone cell."""
+    runs = serial_runs_from_report(_SERIAL_PATH)
+    assert [r["class"] for r in runs["runs"]] == ["wide_or_and", "carry_ripple", "wide_or_and"]
+    wide, carry, ands = runs["runs"]
+    assert wide["first"] == "_a_" and wide["last"] == "_c_"
+    assert wide["length"] == 3
+    assert wide["cell_types"] == [
+        "OR4x1_ASAP7_75t_R", "OR5x1_ASAP7_75t_R", "OR4x2_ASAP7_75t_R"]
+    assert wide["delay_ps"] == pytest.approx(33.0)
+    assert carry["first"] == "_d_" and carry["last"] == "_f_" and carry["length"] == 3
+    assert carry["delay_ps"] == pytest.approx(14.0)
+    assert ands["length"] == 3 and ands["delay_ps"] == pytest.approx(24.0)
+    assert runs["total_delay_ps"] == pytest.approx(71.0)
+
+
+def test_attach_serial_runs_keeps_every_other_path_field():
+    parsed = parse_setup_path(_SERIAL_PATH)
+    record = {"critical_path": dict(parsed), "extra": 1}
+    record["critical_path"]["segments"] = {"a": {"startpoint": parsed["startpoint"]}}
+    record["critical_path"]["cone_cells"] = parsed["cone_cells"]
+    before = json.loads(json.dumps(record))
+    attach_serial_runs(record, _SERIAL_PATH)
+    after = record["critical_path"]
+    for key, value in before["critical_path"].items():
+        assert after[key] == value
+    assert record["extra"] == 1
+    assert after["serial_runs"]["total_delay_ps"] == pytest.approx(71.0)
+    assert "serial_runs" not in before["critical_path"]
+
+
+def test_pstar_serial_runs_match_the_finish_report_and_leave_the_path():
+    """Reparsing the P* finish report adds serial_runs and changes nothing else."""
+    report = (ROOT / "build/synth/mx_tile_axi_f0_p1950/work/reports/asap7"
+              / "mx_tile_axi_f0/base/6_finish.rpt")
+    assert report.is_file(), report
+    record = next(r for r in records() if r["_file"] == "mx_tile_axi_f0_p1950.json")
+    path = record["critical_path"]
+    fresh = parse_setup_path(report.read_text(errors="replace"))
+    for key, value in fresh.items():
+        assert path[key] == value, key
+    assert path["cone_cells"] == 88
+    assert path["mean_cell_ps"] == pytest.approx(21.23)
+    assert path["segments"]["a"]["startpoint"] == path["startpoint"]
+    assert path["segments"]["a"]["endpoint"] == path["endpoint"]
+    assert path["segments"]["operand_select_ps"] == pytest.approx(59.77)
+    runs = path["serial_runs"]
+    assert runs == serial_runs_from_report(report.read_text(errors="replace"))
+    assert runs["total_delay_ps"] == pytest.approx(
+        sum(item["delay_ps"] for item in runs["runs"]))
+    assert runs["total_delay_ps"] > 0
