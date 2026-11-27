@@ -84,12 +84,14 @@ unless per-unit operand bandwidth is only about 8 elements per cycle.
    - retime one level.
 
    Any of these would likely close 84 ps, at the cost of area or a third cycle of latency.
-3. **Seeds and depth.**
-   - Coverage and regressions are for seed 1 only. A multi-seed run would show how robust the bins are, especially
-     for the reset-in-flight bins, which only `reset_inflight_test` hits.
-   - Formal BMC depth is LAT+4. Bounded latency is not proved unboundedly; a k-induction proof of it would need a
-     helper invariant tying `lat_track` to the pipeline state.
-4. **Mutation for ARCH=0.** The seeded bugs were run on ARCH=1 only. ARCH=0 adds new control (`k`, the holding
-   register, the `in_ready` rule) that deserves its own mutants.
+3. **Seeds and depth.** Resolved after this page was written, except for the unbounded latency proof.
+   - Seeds: `scripts/regress.sh` runs `random_test` with seeds 2 and 3 for both ARCH next to the seed-1 suite
+     (`docs/results/regress.md`). The coverage bins are recorded for seed 1 (`docs/results/coverage.md`).
+   - Depth: bounded latency is still BMC only (`p_bounded_latency` in `docs/results/formal.md`); the safety
+     properties are proved by k-induction. An unbounded latency proof would need a helper invariant tying
+     `lat_track` to the pipeline state.
+4. **Mutation for ARCH=0.** Resolved: ARCH=0 got its own mutants for `k`, the holding register and the `in_ready`
+   rule. `docs/results/mutation.md` records 10/10 caught for ARCH=0, plus the black-box run without the
+   properties.
 5. **Contract scope.** Output is FP32 only. An FP32-accumulating array would want either a wider internal format
    between units or accumulation of S before scaling, which is a design choice for H3.

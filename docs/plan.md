@@ -15,13 +15,13 @@ Formal checks the handshake. OpenROAD-flow-scripts (ASAP7) gives area/timing for
 via `uv`; `ml_dtypes` as the independent decoder; YosysHQ OSS CAD Suite (yosys, yosys-slang, sby, verilator);
 OpenROAD-flow-scripts Docker image with the ASAP7 platform.
 
-**Spec:** `~/Desktop/hw-portfolio/docs/design.md` (H1 section) and `~/Desktop/hw-portfolio/contracts/mx_dot.md`
-(the arithmetic, ports and vector format — binding). Read both before Task 1.
+**Spec:** `../docs/design.md` (H1 section) and `../contracts/mx_dot.md`, both next to this repository (the
+arithmetic, ports and vector format — binding). Read both before Task 1.
 
 ## Global Constraints
 
-- Repository: `~/Desktop/hw-portfolio/mxcore` (new git repo, branch `main`, author from `git config`). Never write
-  outside it. `~/Desktop/hw-portfolio/mxcore-accel` belongs to the H3 project, developed at the same time: don't touch it.
+- Repository: this one, `mxcore` (new git repo, branch `main`, author from `git config`). Never write outside it.
+  `../mxcore-accel` belongs to H3, developed at the same time: don't touch it.
 - No sudo. Tools live in `mxcore/.tools/` (git-ignored) or Docker images; record every version, URL, commit and image
   digest in `docs/versions.md`.
 - First version scope: MXFP4 only, 32 elements, one `mx_dot`, valid/ready. No array, no MXFP8, no AXI.
