@@ -308,20 +308,21 @@ mx_dot8), `formal/mx_tile.sby`, `docs/results/formal_p3.md`.
 
 ### Task 21: ASAP7 PPA for the tile
 
-**Files:** Create `synth/config_tile.mk`, `synth/constraint_tile.sdc` (or parameterise the existing ones); extend
-`scripts/synth.sh` with a design argument (`mx_dot`, `mx_dot8`, `mx_tile_axi`); make `tools/synth_metrics.py`
-read latency/cycles from the RTL header (`// LATENCY:` lines), which also fixes review finding M2; create
-`docs/results/ppa_p3.md`.
+**Files:** The parameterised `synth/config_p3.mk` and `synth/constraint_p3.sdc` superseded
+`synth/config_tile.mk` and `synth/constraint_tile.sdc` (neither was added; the optional tile-only ORFS
+fragment was not run). The flow already uses `abc_speed.script`. `scripts/synth.sh` already takes the design.
+Latency is the contract section 7 table via `model/timing.py`, not `// LATENCY:` lines in the RTL.
+`docs/results/ppa_p3.md` is rendered from `docs/results/ppa_p3/*.json` by `tools/ppa_report.py`.
 
-- [ ] Runs:
+- [x] Runs:
   - `mx_dot8` FMT 1 and 2 at 1100 ps, with a 50 ps sweep down to the fastest met;
   - `mx_tile_axi` FMT 0, 1, 2 at the fastest period FMT 0 meets (start at 1100 ps).
 
   Report per run: cell and core area, WNS/TNS, power, cells, latency, k-steps per cycle, block dot products per
   second per µm², and FP8 vs FP4 area per MAC.
-- [ ] Paragraph: what MXFP8 costs over MXFP4 (where the area goes: the wide E5M2 adder tree vs the multipliers),
+- [x] Paragraph: what MXFP8 costs over MXFP4 (where the area goes: the wide E5M2 adder tree vs the multipliers),
   what the AXI wrapper costs, and whether a larger array should use E4M3 only.
-- [ ] Verify: numbers reproducible from `scripts/synth.sh` with the pinned image; commit `h1p3: ASAP7 PPA for
+- [x] Verify: numbers reproducible from `scripts/synth.sh` with the pinned image; commit `h1p3: ASAP7 PPA for
   mx_tile`.
 
 ### Task 22: Wrap-up
