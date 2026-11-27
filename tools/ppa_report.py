@@ -869,7 +869,7 @@ def _paragraphs(records, area):
                 "The synthesis cell mix of those two runs (Yosys `stat` in `synth_stat.txt`, "
                 f"chip area {e4['synth_cellmix_um2'].get('chip')} and {e5['synth_cellmix_um2'].get('chip')} µm², "
                 "equal to the recorded synthesis area) is the measured delta. "
-                f"Prefixes that grow by more than 1 µm²: {top}. "
+                f"The six largest of the {len(growing)} prefixes that grow by more than 1 µm²: {top}. "
                 f"XNOR and XOR change by {xor:.1f} µm² and full-adder and half-adder cells by {fa:.1f} µm². "
                 "That growth is consistent with the wider product shift into PW, the 70-bit adder tree "
                 "(XOR/XNOR and FA/HA), the wider stage registers and the wider normalise and round. "
