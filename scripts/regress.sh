@@ -5,9 +5,9 @@
 # and 3), coverage and formal.
 # Phase 3: cocotb for mx_dot8 (FMT 1, 2), fp32_add, mx_tile and mx_tile_axi (FMT 0, 1, 2); every UVM tile test for
 # FMT 0, 1, 2 (seed 1); make coverage-p3 (checks the bins against docs/results/coverage_p3.md); scripts/formal.sh p3.
-# --mutation also runs tools/mutation.sh for both ARCH, with and without the properties (--noprops), and
-# tools/mutation_p3.sh for FMT 0, 1, 2, and checks every summary against docs/results/mutation.md with
-# tools/check_mutation.py (several hours).
+# --mutation also runs tools/mutation.sh for both ARCH, then without the properties (--noprops) on the mutants of
+# the black-box tables, and tools/mutation_p3.sh for FMT 0, 1, 2, and checks every summary against
+# docs/results/mutation.md with tools/check_mutation.py (several hours).
 # The clone goes to build/clean/ and reuses this checkout's pinned tools (.tools) and Python env (.venv) via
 # symlinks. Logs go to build/clean/logs/<step>.log; prints one PASS/FAIL line per step and exits 1 on any failure.
 # The clone must be exactly this checkout's HEAD, including when regress is started from a git worktree.
@@ -84,11 +84,16 @@ if [ "$MUT" = 1 ]; then
     step "mutation_a$a" bash tools/mutation.sh "$a"
     step "mutation-check_a$a" python3 tools/check_mutation.py "build/mut_a$a/summary.md" docs/results/mutation.md
   done
-  for a in 1 0; do
-    step "mutation-noprops_a$a" bash tools/mutation.sh --noprops "$a"
-    step "mutation-noprops-check_a$a" python3 tools/check_mutation.py "build/mut_a${a}_noprops/summary.md" \
-      docs/results/mutation.md
-  done
+  # The black-box tables of mutation.md cover these mutants (the ones the bound properties helped catch).
+  NOPROPS_A1=(m5_stall_update.patch m6_reset_survivor.patch m8_skid_overrun.patch)
+  NOPROPS_A0=(m5_stall_update.patch m6_reset_survivor.patch m9_a0_short_block.patch m10_a0_f_overwrite.patch
+              m11_a0_early_ready.patch m12_a0_acc_no_clear.patch)
+  step mutation-noprops_a1 bash tools/mutation.sh --noprops 1 "${NOPROPS_A1[@]}"
+  step mutation-noprops-check_a1 python3 tools/check_mutation.py build/mut_a1_noprops/summary.md \
+    docs/results/mutation.md
+  step mutation-noprops_a0 bash tools/mutation.sh --noprops 0 "${NOPROPS_A0[@]}"
+  step mutation-noprops-check_a0 python3 tools/check_mutation.py build/mut_a0_noprops/summary.md \
+    docs/results/mutation.md
   for f in 0 1 2; do
     step "mutation-p3_f$f" bash tools/mutation_p3.sh "$f"
     step "mutation-p3-check_f$f" python3 tools/check_mutation.py "build/mut_p3_f$f/summary.md" \
