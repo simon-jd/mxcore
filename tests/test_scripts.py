@@ -182,10 +182,8 @@ MUTATION_STEPS = {
     "mutation-check_a1": "python3 tools/check_mutation.py build/mut_a1/summary.md docs/results/mutation.md",
     "mutation_a0": "bash tools/mutation.sh 0",
     "mutation-check_a0": "python3 tools/check_mutation.py build/mut_a0/summary.md docs/results/mutation.md",
-    "mutation-noprops_a1": "bash tools/mutation.sh --noprops 1",
     "mutation-noprops-check_a1":
         "python3 tools/check_mutation.py build/mut_a1_noprops/summary.md docs/results/mutation.md",
-    "mutation-noprops_a0": "bash tools/mutation.sh --noprops 0",
     "mutation-noprops-check_a0":
         "python3 tools/check_mutation.py build/mut_a0_noprops/summary.md docs/results/mutation.md",
     "mutation-p3_f0": "bash tools/mutation_p3.sh 0",
@@ -210,6 +208,32 @@ def test_regress_runs_every_phase3_target():
     with_mut, _ = _regress_steps("--mutation")
     for name, cmd in {**PHASE3_STEPS, **MUTATION_STEPS}.items():
         assert with_mut.get(name) == cmd, (name, with_mut.get(name))
+
+
+def _noprops_mutants(arch):
+    """Mutant names of the recorded black-box table for this ARCH, in table order (baseline excluded)."""
+    md = (ROOT / "docs/results/mutation.md").read_text()
+    keep, names = False, []
+    for line in md.splitlines():
+        if line.startswith("## "):
+            keep = line.rstrip().endswith(f"(ARCH={arch}, noprops)")
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if keep and line.startswith("| ") and len(cells) == 5 and cells[0] not in ("mutant", "baseline") \
+                and not cells[0].startswith("-"):
+            names.append(cells[0])
+    return names
+
+
+def test_regress_noprops_runs_are_the_recorded_subsets():
+    """The black-box tables in mutation.md cover a subset of the mutants. regress runs exactly that subset, so
+    check_mutation.py compares like with like (an extra fresh row is a mismatch)."""
+    steps, _ = _regress_steps("--mutation")
+    for arch in (1, 0):
+        names = _noprops_mutants(arch)
+        assert names, arch
+        want = f"bash tools/mutation.sh --noprops {arch} " + " ".join(f"{n}.patch" for n in names)
+        assert steps.get(f"mutation-noprops_a{arch}") == want, (arch, steps.get(f"mutation-noprops_a{arch}"))
 
 
 @pytest.mark.parametrize("script", sorted(p.relative_to(ROOT).as_posix() for d in ("scripts", "tools")
