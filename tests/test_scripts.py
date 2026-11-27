@@ -145,6 +145,97 @@ def test_regress_clone_docstring_does_not_claim_primary_head():
     assert "main repository" not in (test_regress_clone_detaches_at_invoking_head.__doc__ or "")
 
 
+def _regress_steps(*args):
+    """The steps regress.sh would run, from its dry run (no clone, nothing executed)."""
+    # A regress.sh without the dry run would clone and run the full regression; do not start it.
+    assert 'REGRESS_DRY_RUN:-0' in (ROOT / "scripts/regress.sh").read_text(), "regress.sh has no dry run"
+    env = dict(os.environ, REGRESS_DRY_RUN="1")
+    r = subprocess.run(["bash", "scripts/regress.sh", *args], cwd=ROOT, capture_output=True, text=True,
+                       env=env, timeout=60, check=True)
+    steps = {}
+    for line in r.stdout.splitlines():
+        m = re.match(r"^STEP (\S+): (.+)$", line)
+        if m:
+            steps[m.group(1)] = m.group(2)
+    return steps, r.stdout
+
+
+PHASE3_STEPS = {
+    "lint": "make lint",
+    "cocotb8_f1": "make cocotb8 FMT=1",
+    "cocotb8_f2": "make cocotb8 FMT=2",
+    "cocotb-add": "make cocotb-add",
+    "cocotb-tile_f0": "make cocotb-tile FMT=0",
+    "cocotb-tile_f1": "make cocotb-tile FMT=1",
+    "cocotb-tile_f2": "make cocotb-tile FMT=2",
+    "cocotb-axi_f0": "make cocotb-axi FMT=0",
+    "cocotb-axi_f1": "make cocotb-axi FMT=1",
+    "cocotb-axi_f2": "make cocotb-axi FMT=2",
+    "uvm-tile-all_f0": "make uvm-tile-all FMT=0 SEED=1",
+    "uvm-tile-all_f1": "make uvm-tile-all FMT=1 SEED=1",
+    "uvm-tile-all_f2": "make uvm-tile-all FMT=2 SEED=1",
+    "coverage-p3": "make coverage-p3",
+    "formal-p3": "bash scripts/formal.sh p3",
+}
+MUTATION_STEPS = {
+    "mutation_a1": "bash tools/mutation.sh 1",
+    "mutation-check_a1": "python3 tools/check_mutation.py build/mut_a1/summary.md docs/results/mutation.md",
+    "mutation_a0": "bash tools/mutation.sh 0",
+    "mutation-check_a0": "python3 tools/check_mutation.py build/mut_a0/summary.md docs/results/mutation.md",
+    "mutation-noprops-check_a1":
+        "python3 tools/check_mutation.py build/mut_a1_noprops/summary.md docs/results/mutation.md",
+    "mutation-noprops-check_a0":
+        "python3 tools/check_mutation.py build/mut_a0_noprops/summary.md docs/results/mutation.md",
+    "mutation-p3_f0": "bash tools/mutation_p3.sh 0",
+    "mutation-p3-check_f0": "python3 tools/check_mutation.py build/mut_p3_f0/summary.md docs/results/mutation.md",
+    "mutation-p3_f1": "bash tools/mutation_p3.sh 1",
+    "mutation-p3-check_f1": "python3 tools/check_mutation.py build/mut_p3_f1/summary.md docs/results/mutation.md",
+    "mutation-p3_f2": "bash tools/mutation_p3.sh 2",
+    "mutation-p3-check_f2": "python3 tools/check_mutation.py build/mut_p3_f2/summary.md docs/results/mutation.md",
+}
+
+
+def test_regress_runs_every_phase3_target():
+    """Phases 1-3 without --mutation; every phase-2 and phase-3 mutation summary checked with --mutation."""
+    steps, out = _regress_steps()
+    assert "build/clean" not in out or "dry run" in out
+    for name, cmd in PHASE3_STEPS.items():
+        assert steps.get(name) == cmd, (name, steps.get(name))
+    for name in ("model-tests", "cocotb_a1", "cocotb_a0", "uvm-all_a1", "uvm-all_a0", "coverage_a1",
+                 "coverage_a0", "formal_a1", "formal_a0"):
+        assert name in steps, name
+    assert not any(name.startswith("mutation") for name in steps)
+    with_mut, _ = _regress_steps("--mutation")
+    for name, cmd in {**PHASE3_STEPS, **MUTATION_STEPS}.items():
+        assert with_mut.get(name) == cmd, (name, with_mut.get(name))
+
+
+def _noprops_mutants(arch):
+    """Mutant names of the recorded black-box table for this ARCH, in table order (baseline excluded)."""
+    md = (ROOT / "docs/results/mutation.md").read_text()
+    keep, names = False, []
+    for line in md.splitlines():
+        if line.startswith("## "):
+            keep = line.rstrip().endswith(f"(ARCH={arch}, noprops)")
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if keep and line.startswith("| ") and len(cells) == 5 and cells[0] not in ("mutant", "baseline") \
+                and not cells[0].startswith("-"):
+            names.append(cells[0])
+    return names
+
+
+def test_regress_noprops_runs_are_the_recorded_subsets():
+    """The black-box tables in mutation.md cover a subset of the mutants. regress runs exactly that subset, so
+    check_mutation.py compares like with like (an extra fresh row is a mismatch)."""
+    steps, _ = _regress_steps("--mutation")
+    for arch in (1, 0):
+        names = _noprops_mutants(arch)
+        assert names, arch
+        want = f"bash tools/mutation.sh --noprops {arch} " + " ".join(f"{n}.patch" for n in names)
+        assert steps.get(f"mutation-noprops_a{arch}") == want, (arch, steps.get(f"mutation-noprops_a{arch}"))
+
+
 @pytest.mark.parametrize("script", sorted(p.relative_to(ROOT).as_posix() for d in ("scripts", "tools")
                                           for p in (ROOT / d).glob("*.sh")))
 def test_shell_script_parses(script):

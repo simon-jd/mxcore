@@ -1,6 +1,6 @@
 # H1 MXCore phase 3 (MXFP8, 4×4 `mx_tile`, AXI) Implementation Plan
 
-> Steps use checkbox (`- [ ]`) syntax; tick them in this file as you go and commit the ticks with the work. Tests come
+> Steps use checkbox syntax; tick them in this file as you go and commit the ticks with the work. Tests come
 > before the code they check.
 
 **Goal:** Extend mxcore with MXFP8 elements (E4M3 and E5M2, OCP MX v1.0), a 4×4 output-stationary `mx_tile` that
@@ -24,21 +24,22 @@ unchanged), `../docs/design.md` H1 section (milestone 3). Read both contracts be
 ## Global Constraints
 
 - Everything in `docs/plan.md` "Global Constraints" still holds, except the scope line, which this plan replaces.
-  Commit messages are `h1p3: <task>`, with no trailer lines.
+  Commit messages are `h1p3: <task>`, with no trailer or co-author lines.
 - **`mx_dot` is frozen.** Its ports and its MXFP4 behaviour stay exactly as in `../contracts/mx_dot.md`, because
   the H3 project drives it. Do not edit `rtl/mx_dot.sv` or `rtl/mx_dot_props.sv` in this phase. New formats go in
   new modules. Every existing MXFP4 vector keeps passing, for both ARCH (`make regress`).
   `tests/test_frozen.py` checks this (Task 11).
-- Never edit `~/Desktop/hw-portfolio/contracts/` or `~/Desktop/hw-portfolio/mxcore-accel/`. New shared definitions
-  go in `contracts/mx_tile.md`, in this repository.
+- Never edit `../contracts/` or `../mxcore-accel/` (next to this repository). New shared definitions go in
+  `contracts/mx_tile.md`, in this repository.
 - Expected results come only from `model/` (`mxref.py`, `mx8ref.py`, `tileref.py`). Testbenches never compute
   expected values.
 - The FP8 encoding and conversion rules in `contracts/mx_tile.md` were written without network access to the OCP
   PDF. The model's decoders are therefore checked bit for bit against `ml_dtypes` `float8_e4m3fn` / `float8_e5m2`
   (all 256 codes each), and the contract says which choice is this project's own (the exact sum, section 2).
 - Every number in `docs/results/` states the command, tool versions and git commit. Results that depend on the RTL
-  name the commit they were produced at, and a test checks they are not stale (as `tests/test_mutants.py` does for
-  mutation.md).
+  name the commit they were produced at, and a test checks they are not stale. After the refactor that is one table:
+  `tools/provenance.py` maps each results file to its inputs and `tests/test_results_fresh.py` checks every file in
+  `docs/results/`; `ppa_p3.md` and `ppa_p3/` are delegated to `tests/test_ppa_p3.py`.
 - Keep `STATUS.md` current (first line `STATE: RUNNING|DONE|BLOCKED`).
 
 ## Review Focus
@@ -103,9 +104,12 @@ unchanged), `../docs/design.md` H1 section (milestone 3). Read both contracts be
 ### Task 12: Vectors for MXFP8, fp32_add and the tile
 
 **Files:** Modify `model/gen_vectors.py` (new subcommands; the MXFP4 output stays byte-identical); create
-`tests/test_gen_vectors8.py`; generate `vectors/e4m3_directed.vec`, `e4m3_random_s1.vec`, `e5m2_directed.vec`,
+`tests/test_gen_vectors8.py`; generate `e4m3_directed.vec`, `e4m3_random_s1.vec`, `e5m2_directed.vec`,
 `e5m2_random_s1.vec`, `fp32_add_directed.vec`, `fp32_add_random_s1.vec`, `tile_f{0,1,2}_directed.tvec`,
 `tile_f{0,1,2}_random_s1.tvec`. Committed vectors total ≤ 40 MB; random sizes are picked to fit.
+The refactor moved every phase-3 vector file into `vectors/p3/` (refactor review M25): H3 reads the top level of
+`vectors/` at a pinned commit and expects only `directed.vec` and `random_s1.vec` there. The phase-3 benches,
+coverage and mutation runs read `vectors/p3/`.
 
 **Interfaces:** CLI `uv run python -m model.gen_vectors --out vectors/ --seed 1 --random 100000` (unchanged; MXFP4)
 and `--set mx8 --random 20000`, `--set fp32add --random 50000`, `--set tile --jobs 300`. Readers
@@ -287,6 +291,11 @@ mx_dot8), `formal/mx_tile.sby`, `docs/results/formal_p3.md`.
 **Files:** Extend `tools/gen_mutants.sh` (or add `tools/gen_mutants_p3.sh` for the new files), `mutants/p3_*.patch`
 (≥ 10), `tools/mutation.sh` (target-aware: which make targets run for a mutant of each file),
 `docs/results/mutation.md` (new section, produced-at commit; `tests/test_mutants.py` extended).
+After the refactor the runners are `tools/mutation.sh` and `tools/mutation_p3.sh` on the shared `tools/mut_lib.sh`
+(git archive of HEAD, patch select, timeouts), and the phase-3 benches read `vectors/p3/`. mutation.md's freshness
+is the `mutation-phase3` entry of `tools/provenance.py`. Re-pipelining `mx_dot8` to three stages changed an input
+of every phase-3 run, so all phase-3 mutants (with four added for soft reset, out pending, KB and TVALID) were rerun
+on the 3-stage `mx_dot8` and the table rewritten at that commit; any later change to those inputs repeats the reruns.
 
 - [x] Mutants:
   - E4M3 0x7E treated as NaN;
@@ -308,29 +317,41 @@ mx_dot8), `formal/mx_tile.sby`, `docs/results/formal_p3.md`.
 
 ### Task 21: ASAP7 PPA for the tile
 
-**Files:** Create `synth/config_tile.mk`, `synth/constraint_tile.sdc` (or parameterise the existing ones); extend
-`scripts/synth.sh` with a design argument (`mx_dot`, `mx_dot8`, `mx_tile_axi`); make `tools/synth_metrics.py`
-read latency/cycles from the RTL header (`// LATENCY:` lines), which also fixes review finding M2; create
-`docs/results/ppa_p3.md`.
+**Files:** The parameterised `synth/config_p3.mk` and `synth/constraint_p3.sdc` superseded
+`synth/config_tile.mk` and `synth/constraint_tile.sdc` (neither was added; the optional tile-only ORFS
+fragment was not run). The flow already uses `abc_speed.script`. `scripts/synth.sh` already takes the design.
+Latency is the contract section 7 table via `model/timing.py`, not `// LATENCY:` lines in the RTL.
+`docs/results/ppa_p3.md` is rendered from `docs/results/ppa_p3/*.json` by `tools/ppa_report.py`.
+After the refactor `scripts/synth.sh` synthesises the committed `rtl/` and `synth/` (git archive) and writes the
+provenance (commit, dirty flag, ORFS image) into `metrics.json`; each record carries it, and `tests/test_ppa_p3.py`
+checks that every record's synthesis inputs are unchanged since its commit. The tile runs are on the RTL after the
+AXI-top refactor; the 1100 ps tile run on the earlier RTL is kept as a labelled experiment. The hierarchical area
+breakdown is `scripts/synth_area.sh` (`docs/results/ppa_p3/area_hier.json`), and `scripts/sta_paths.sh` splits the
+P* path. An RTL change to the tile, `mx_dot8` or `fp32_add` repeats the affected runs.
 
-- [ ] Runs:
+- [x] Runs:
   - `mx_dot8` FMT 1 and 2 at 1100 ps, with a 50 ps sweep down to the fastest met;
   - `mx_tile_axi` FMT 0, 1, 2 at the fastest period FMT 0 meets (start at 1100 ps).
 
   Report per run: cell and core area, WNS/TNS, power, cells, latency, k-steps per cycle, block dot products per
   second per µm², and FP8 vs FP4 area per MAC.
-- [ ] Paragraph: what MXFP8 costs over MXFP4 (where the area goes: the wide E5M2 adder tree vs the multipliers),
+- [x] Paragraph: what MXFP8 costs over MXFP4 (where the area goes: the wide E5M2 adder tree vs the multipliers),
   what the AXI wrapper costs, and whether a larger array should use E4M3 only.
-- [ ] Verify: numbers reproducible from `scripts/synth.sh` with the pinned image; commit `h1p3: ASAP7 PPA for
+- [x] Verify: numbers reproducible from `scripts/synth.sh` with the pinned image; commit `h1p3: ASAP7 PPA for
   mx_tile`.
 
 ### Task 22: Wrap-up
 
 **Files:**
-- `scripts/regress.sh` (adds all phase-3 targets);
+- `scripts/regress.sh` (adds all phase-3 targets: cocotb for `mx_dot8`, `fp32_add`, the tile and AXI; every UVM tile
+  test for FMT 0, 1, 2; `make coverage-p3`; `scripts/formal.sh p3`; `make lint`; with `MUTATION=1` the phase-2 and
+  phase-3 mutation runs, each summary checked by `tools/check_mutation.py`);
+- the freshness checks of the refactor (`tools/provenance.py`, `tests/test_results_fresh.py`) cover every file in
+  `docs/results/`, so a result whose inputs changed fails `make test`. The temporary xfail list
+  (`tests/conftest.py`) is gone;
 - `README.md` (phase-3 numbers and the new parts in "designed here");
 - `docs/review/phase3.md` (one page: decisions, what was tried, numbers, open questions);
 - `STATUS.md` → `STATE: DONE`.
 
-- [ ] `make regress` (and `MUTATION=1` once) from a clean clone passes. `make test` passes, including the staleness
-  and frozen-interface checks. Commit `h1p3: wrap-up`.
+- [x] `make regress` (and `MUTATION=1` once) from a clean clone passes. `make test` passes, including the staleness
+  and frozen-interface checks. Commit `h1p3: wrap-up`. (`docs/results/regress.md`: PASS, 7613 s, at c405294.)

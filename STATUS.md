@@ -1,13 +1,19 @@
-STATE: RUNNING
-PHASE1: DONE
-PHASE3: RUNNING (started 2026-11-25). Review fixes: I2 done; I1 done (mutation.md at 13ae810, 8/8 + 10/10 caught,
-black-box noprops rerun recorded); I3 done (clean-checkout make regress MUTATION=1 PASS, 2692 s: docs/results/regress.md).
-Plan docs/plan-phase3.md: Tasks 11-19 done (vectors, mx_dot8, fp32_add, mx_tile, AXI + CSR, UVM + reg model, coverage: docs/results/coverage_p3.md, stale since b13bc30 (155/161 at that commit, refactor
-review C1), SVA/formal 10/10 PASS: docs/results/formal_p3.md).
-REFACTOR: RUNNING (started 2026-11-25): review in docs/review/refactor-review.md; plan steps 0-8 there. Task 20 done: phase-3 mutants 8/8, 10/10, 12/12 caught (docs/results/mutation.md, at b13bc30).
-Task 21 in progress: mx_dot8 pipelined to 3 stages to meet 1100 ps on ASAP7 (FMT1 +28.6 ps, FMT2 +15.9 ps);
-synth.sh is design-aware; latency comes from contracts/mx_tile.md section 7.
-mx_tile_axi FMT0 misses 1100 ps by 832 ps (critical path: per-PE single-cycle fp32_add accumulator loop); sweeping up (1950, 2000).
-All plan tasks (1-10) done. Last: h1: wrap-up for review.
-Clean-checkout regression (scripts/regress.sh) passes for ARCH=1 and ARCH=0.
-Summary: README.md; review notes: docs/review/phase2.md.
+STATE: DONE
+PHASE1: DONE (Tasks 1-10, docs/plan.md).
+PHASE3: DONE (Tasks 11-22, docs/plan-phase3.md, every box ticked).
+REFACTOR: DONE (docs/review/refactor-review.md, steps 0-8).
+
+Results, each with its command, tools and commit in docs/results/:
+- PPA (ASAP7, post-route): mx_dot8 E4M3 and E5M2 meet 1050 ps and fail 1000 ps; mx_tile_axi FMT 0 meets 1950 ps and
+  fails 1900 ps; FMT 1 and 2 miss 1950 ps by 14.26 and 42.16 ps. The tile clock is the per-PE single-cycle fp32_add
+  accumulator (docs/results/ppa_p3.md, records in docs/results/ppa_p3/). Phase 2: docs/results/ppa.md.
+- Coverage: 167/167 applicable phase-3 bins (coverage_p3.md); phase 2 in coverage.md.
+- Formal: 13/13 phase-3 tasks pass (formal_p3.md); phase 2 in formal.md.
+- Seeded bugs: phase 2 8/8 (ARCH=1) and 10/10 (ARCH=0) plus the black-box runs; phase 3 12/12, 14/14, 16/16
+  (FMT 0, 1, 2) (mutation.md).
+- Clean-clone make regress MUTATION=1: PASS, 7613 s, 42 steps at c405294, every mutation table re-derived
+  (regress.md).
+- make test passes with the contract required, the freshness checks and the frozen mx_dot interface checks; no xfail.
+
+Summary: README.md. Review notes: docs/review/phase2.md and docs/review/phase3.md (decisions, what was tried, open
+questions: accumulator pipelining for a ~1.1 ns tile, a faster single-cycle fp32_add, power from SAIF, H3 re-pin).
