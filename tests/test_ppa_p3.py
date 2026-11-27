@@ -19,8 +19,10 @@ from tools.ppa_report import (
     k_steps_per_cycle,
     load_records,
     orfs_image,
+    attach_sta,
     parse_cellmix,
     parse_setup_path,
+    parse_sta_log,
     render,
 )
 
@@ -382,16 +384,115 @@ def test_area_hier_provenance_and_not_a_run_record():
     assert diff.returncode == 0, f"area_hier inputs differ since {area['commit']}"
 
 
-def test_alignment_sentence_names_every_prefix_it_sums():
+def _sta_log(body):
+    log = (
+        "STA_WNS_BEGIN\nwns max 0.00\nSTA_WNS_END\n"
+        "STA_WORST_BEGIN\nworst slack max 18.62\nSTA_WORST_END\n"
+    )
+    for tag in "abc":
+        log += f"STA_SEGMENT {tag}\n{body}\nSTA_SEGMENT_END {tag}\n"
+    return log
+
+
+_SHORT_PATH = """
+finish report_checks -path_delay max
+Startpoint: rp$_DFF_
+Endpoint: res$_DFF_
+   3.01  223.45 ^ rp$_DFF_/CLK (DFFHQNx2_ASAP7_75t_R)
+  52.05  275.50 ^ rp$_DFF_/QN (DFFHQNx2_ASAP7_75t_R)
+  10.90  286.40 v _221744_/Y (NAND2x1_ASAP7_75t_R)
+  37.98  324.38 v _221746_/Y (OA211x2_ASAP7_75t_R)
+   0.07  324.45 v res$_DFF_/D (DFFHQNx1_ASAP7_75t_R)
+        324.45   data arrival time
+   7.45  400.00   clock reconvergence pessimism
+  -0.11  399.89   library setup time
+        399.89   data required time
+        -75.00   slack (VIOLATED)
+====
+"""
+
+
+def test_sta_log_parses_segments_and_the_operand_select():
+    sta = parse_sta_log(_sta_log(_SHORT_PATH))
+    assert sta["wns_ps"] == pytest.approx(0.0)
+    assert sta["worst_slack_ps"] == pytest.approx(18.62)
+    assert sta["segments"]["a"]["cell_count"] == 2
+    assert sta["segments"]["a"]["startpoint"] == "rp$_DFF_"
+    assert sta["segments"]["operand_select_ps"] == pytest.approx(0.0)
+    record = {"wns_ps": 18.62, "critical_path": {"startpoint": "rp$_DFF_", "endpoint": "res$_DFF_"}}
+    attached = attach_sta(record, sta, "273f1972292a80434f0f4c1e4ec3d01683c92f9f")
+    assert attached["critical_path"]["sta_script"] == "scripts/sta_paths.sh"
+    assert attached["critical_path"]["sta_commit"].startswith("273f197")
+    other = {"wns_ps": 18.62, "critical_path": {"startpoint": "nope", "endpoint": "res$_DFF_"}}
+    with pytest.raises(SystemExit):
+        attach_sta(other, sta, "273f1972292a80434f0f4c1e4ec3d01683c92f9f")
+
+
+def test_area_paragraph_uses_the_routed_tile_and_not_the_multipliers():
     text = render(records())
-    match = re.search(r"and ([A-Z0-9/]+) together by ([\d.]+) µm²", text)
-    assert match, text
-    named = match.group(1).split("/")
-    stated = float(match.group(2))
+    rtl = (ROOT / "rtl/mx_dot8.sv").read_text()
+    mb = re.search(r"localparam int MB\s*=\s*E4 \? (\d+) : (\d+)", rtl)
+    pw = re.search(r"localparam int PW\s*=\s*E4 \? (\d+) : (\d+)", rtl)
+    sw = re.search(r"localparam int SW\s*=\s*E4 \? (\d+) : (\d+)", rtl)
+    assert mb and pw and sw
+    assert f"MB to {mb.group(1)} for E4M3 and {mb.group(2)} for E5M2" in text
+    assert f"PW to {pw.group(1)} and {pw.group(2)}" in text
+    assert f"SW to {sw.group(1)} and {sw.group(2)}" in text
+    assert "4×4" in text and "3×3" in text
+    assert "not in the multipliers" in text
+    assert "consistent with" in text
+    assert "mantissa multiply" not in text
     by_file = {r["_file"]: r for r in records()}
-    e4 = by_file["mx_dot8_f1_p1050.json"]["synth_cellmix_um2"]
-    e5 = by_file["mx_dot8_f2_p1050.json"]["synth_cellmix_um2"]
-    total = sum(e5.get(k, 0.0) - e4.get(k, 0.0) for k in named)
-    assert stated == pytest.approx(total, abs=0.05)
-    for key in named:
-        assert key in text
+    t0 = by_file["mx_tile_axi_f0_p1950.json"]
+    t1 = by_file["mx_tile_axi_f1_p1950.json"]
+    t2 = by_file["mx_tile_axi_f2_p1950.json"]
+    assert f"{float(t1['area_per_mac_um2']) / float(t0['area_per_mac_um2']):.2f}× FMT 0" in text
+    assert f"{float(t2['area_per_mac_um2']) / float(t0['area_per_mac_um2']):.2f}× FMT 0" in text
+    e4 = by_file["mx_dot8_f1_p1050.json"]
+    e5 = by_file["mx_dot8_f2_p1050.json"]
+    assert str(int(e4["dff_cells"])) in text and str(int(e5["dff_cells"])) in text
+    assert str(int(e5["dff_cells"]) - int(e4["dff_cells"])) in text
+    assert str(int(e5["sw_scaled_register_bits"]) - int(e4["sw_scaled_register_bits"])) in text
+    # The stated DFF area is not required. The cell-count sentence must use the records, not a retuned total.
+    assert "The flip-flop growth is a measurement." in text
+
+
+def test_flow_knob_claims_are_labelled_or_absent():
+    text = render(records())
+    plan = (ROOT / "docs/plan-phase3.md").read_text()
+    task = plan.split("### Task 21", 1)[1].split("### Task 22", 1)[0]
+    for bad in ("met the 50 ps bar", "does not open the next 50 ps"):
+        assert bad not in text
+        assert bad not in task
+    assert "was not run" in text
+    assert "was not run" in task
+    assert "abc_speed.script" in text
+    assert "abc_speed.script" in task
+    assert "hypothesis" in text
+
+
+def test_pstar_analysis_states_depth_split_and_headroom():
+    text = render(records())
+    parts = re.split(r"(?=^### )", text, flags=re.M)
+    pstar = next(p for p in parts if p.startswith("### `mx_tile_axi_f0_p1950`"))
+    assert "Logic depth:" in pstar
+    assert "operand select" in pstar
+    assert "fp32_add cone" in pstar
+    assert "rtl/fp32_add.sv" in pstar
+    assert "(27'd1 << d) - 27'd1" in pstar
+    assert "f_first[rp]" in pstar
+    assert "Hypothesis:" in pstar
+    assert "Measured:" in pstar
+    assert "not analysed beyond the cell-class split" not in pstar
+    record = next(r for r in records() if r["_file"] == "mx_tile_axi_f0_p1950.json")
+    path = record["critical_path"]
+    assert path["cone_cells"] > 0
+    assert f"{path['cone_cells']} cell output arcs" in pstar
+    seg = path["segments"]
+    assert seg["a"]["startpoint"] == path["startpoint"]
+    assert seg["a"]["endpoint"] == path["endpoint"]
+    assert path["sta_script"] == "scripts/sta_paths.sh"
+    for part in parts:
+        head = part.splitlines()[0] if part.startswith("### `mx_tile") else ""
+        if head.startswith("### `mx_tile") and "mx_tile_axi_f0_p1950" not in head:
+            assert "not analysed beyond the cell-class split" in part

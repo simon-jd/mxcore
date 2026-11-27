@@ -11,6 +11,8 @@ usage:
   tools/ppa_report.py --record OUTDIR --out RECORD.json --commit SHA [--reused]
       [--basis TEXT] [--experiment NAME --note TEXT]
       Build one record from OUTDIR/metrics.json, flow.log and the finish report.
+  tools/ppa_report.py --attach-sta LOG --out RECORD.json --commit SHA
+      Merge the segments printed by scripts/sta_paths.sh into that record.
 """
 import argparse
 import json
@@ -340,6 +342,88 @@ def compare_report(fresh: dict, record: dict) -> str:
     return "\n".join(lines)
 
 
+def _segment_from_path(path: dict) -> dict:
+    return {
+        "startpoint": path["startpoint"],
+        "endpoint": path["endpoint"],
+        "arrival_ps": path["data_arrival_ps"],
+        "combinational_ps": path["combinational_ps"],
+        "cell_count": path["cone_cells"],
+        "slack_ps": path["slack_ps"],
+        "launch_clk_ps": path["launch_clk_ps"],
+        "clk_to_q_ps": path["clk_to_q_ps"],
+        "setup_ps": path["setup_ps"],
+        "crpr_ps": path["crpr_ps"],
+    }
+
+
+def parse_sta_log(text: str) -> dict:
+    """Paths printed by scripts/sta_paths.sh. (a) minus (b) is the operand-select delay."""
+    def block(begin, end):
+        m = re.search(rf"{begin}\n(.*?)\n{end}", text, re.S)
+        if not m:
+            raise ValueError(f"STA log has no {begin}")
+        return m.group(1)
+
+    def first_number(body, label):
+        m = re.search(rf"{label}\s+(-?[\d.]+)", body)
+        if not m:
+            raise ValueError(f"STA log has no {label}")
+        return float(m.group(1))
+
+    wns = first_number(block("STA_WNS_BEGIN", "STA_WNS_END"), "wns max")
+    worst = first_number(block("STA_WORST_BEGIN", "STA_WORST_END"), "worst slack max")
+    segments = {}
+    for tag in ("a", "b", "c"):
+        body = block(f"STA_SEGMENT {tag}", f"STA_SEGMENT_END {tag}")
+        if "finish report_checks -path_delay max" not in body:
+            body = "finish report_checks -path_delay max\n" + body
+        segments[tag] = _segment_from_path(parse_setup_path(body))
+    a, b = segments["a"]["combinational_ps"], segments["b"]["combinational_ps"]
+    segments["operand_select_ps"] = round(a - b, 2)
+    return {"wns_ps": wns, "worst_slack_ps": worst, "segments": segments}
+
+
+def sta_summary(sta: dict, record: dict) -> str:
+    """Human-readable self-check. A difference does not reject the run."""
+    wns_r = float(record["wns_ps"])
+    lines = [
+        f"report_wns {sta['wns_ps']:.4f} ps, record wns {wns_r:.4f} ps, "
+        f"difference {sta['wns_ps'] - wns_r:.4f} ps",
+        f"report_worst_slack {sta['worst_slack_ps']:.4f} ps, "
+        f"difference from record {sta['worst_slack_ps'] - wns_r:.4f} ps",
+    ]
+    names = {"a": "rp to res/acc", "b": "acc to res/acc", "c": "dot out_fp32 to res/acc"}
+    for tag in ("a", "b", "c"):
+        seg = sta["segments"][tag]
+        lines.append(
+            f"({tag}) {names[tag]}: {seg['startpoint']} -> {seg['endpoint']}; "
+            f"arrival {seg['arrival_ps']:.2f} ps, "
+            f"combinational {seg['combinational_ps']:.2f} ps, "
+            f"cells {seg['cell_count']}"
+        )
+    lines.append(f"operand select (a)-(b) = {sta['segments']['operand_select_ps']:.2f} ps")
+    return "\n".join(lines)
+
+
+def attach_sta(record: dict, sta: dict, commit: str) -> dict:
+    """Store segments (a)-(c) on the critical path. Segment (a) must be that path."""
+    path = record["critical_path"]
+    seg = sta["segments"]["a"]
+    if seg["startpoint"] != path["startpoint"] or seg["endpoint"] != path["endpoint"]:
+        raise SystemExit(
+            "segment (a) does not match the record critical path: "
+            f"sta {seg['startpoint']} -> {seg['endpoint']}, "
+            f"record {path['startpoint']} -> {path['endpoint']}")
+    path["segments"] = sta["segments"]
+    path["sta_script"] = "scripts/sta_paths.sh"
+    path["sta_commit"] = commit
+    path["sta_wns_ps"] = sta["wns_ps"]
+    path["sta_worst_slack_ps"] = sta["worst_slack_ps"]
+    record["critical_path"] = path
+    return record
+
+
 # --------------------------------------------------------------------------------------------------------- render
 
 
@@ -389,10 +473,87 @@ def _row_run(record):
     ])
 
 
+def _pstar_block(record):
+    """The tile P* path: depth, the STA split, the serial fp32_add structures, and headroom."""
+    path = record["critical_path"]
+    seg = path["segments"]
+    a, b, c = seg["a"], seg["b"], seg["c"]
+    period = float(record["period_ps"])
+    twenty = 0.2 * period
+    depth = path["cone_cells"]
+    mean = path["mean_cell_ps"]
+    levels = twenty / mean if mean else None
+    hist = ", ".join(f"{k} {v:.0f}" for k, v in path.get("cell_delay_ps", {}).items())
+    same_b = a["endpoint"] == b["endpoint"]
+    endpoint_note = (
+        "Segment (b) ends at the same register."
+        if same_b else
+        f"Segment (b) ends at `{b['endpoint']}`, not the critical endpoint.")
+    return "\n".join([
+        f"### `{_run_name(record)}`  period {period:.0f} ps, "
+        f"WNS {path['slack_ps']:.2f} ps ({'meets' if path['met'] else 'violates'})",
+        "",
+        f"- Startpoint: `{path['startpoint']}`",
+        f"- Endpoint: `{path['endpoint']}`",
+        f"- Logic depth: {depth} cell output arcs on the combinational cone, "
+        f"mean cell delay {mean:.2f} ps.",
+        "- Delay split along the path: "
+        f"launch clock {path['launch_clk_ps']:.2f} ps, "
+        f"clock-to-Q {path['clk_to_q_ps']:.2f} ps, "
+        f"operand select {seg['operand_select_ps']:.2f} ps "
+        f"(segment (a) combinational {a['combinational_ps']:.2f} minus "
+        f"segment (b) combinational {b['combinational_ps']:.2f}), "
+        f"fp32_add cone {b['combinational_ps']:.2f} ps, "
+        f"library setup {path['setup_ps']:.2f} ps, "
+        f"clock reconvergence pessimism {path['crpr_ps']:.2f} ps.",
+        f"- Cell-class split of the same cone, for reference: full/half adders {path['fa_ha_ps']:.2f} ps, "
+        f"buffers and inverters {path['buffer_ps']:.2f} ps, "
+        f"other mapped logic {path['other_logic_ps']:.2f} ps. Largest prefixes: {hist}.",
+        "- STA segments from `scripts/sta_paths.sh` "
+        f"at commit `{path['sta_commit'][:12]}` (same SDC and SPEF as the final report). "
+        f"(a) rp flops to res/acc: arrival {a['arrival_ps']:.2f} ps, "
+        f"combinational {a['combinational_ps']:.2f} ps, {a['cell_count']} cells, "
+        f"`{a['startpoint']}` to `{a['endpoint']}`. "
+        f"(b) acc flops to res/acc: arrival {b['arrival_ps']:.2f} ps, "
+        f"combinational {b['combinational_ps']:.2f} ps, {b['cell_count']} cells, "
+        f"`{b['startpoint']}` to `{b['endpoint']}`. {endpoint_note} "
+        f"(c) dot-unit output register `out_fp32` (the y operand) to res/acc: "
+        f"arrival {c['arrival_ps']:.2f} ps, combinational {c['combinational_ps']:.2f} ps, "
+        f"{c['cell_count']} cells, `{c['startpoint']}` to `{c['endpoint']}`.",
+        "- Serial structures of `rtl/fp32_add.sv` on this path, all in the one accumulation cycle. "
+        "The 31-bit magnitude compare finishes before the exponent subtract (lines 32-43). "
+        "The alignment mask is `(27'd1 << d) - 27'd1` (line 45). "
+        "The significands then take a 28-bit add or subtract (line 48). "
+        "A 28-step priority loop finds the leading one (line 51). "
+        "32-bit `be`/`lsb` arithmetic drives the variable shift, and the sticky mask is "
+        "`(28'd1 << (lsb - 1)) - 1` (lines 52-62). "
+        "The result is packed with a 32-bit add (line 66). "
+        "`rtl/mx_pe.sv` lines 61 and 72 put `f_first[rp]` in front of the x operand.",
+        "- RTL-local headroom, not implemented. "
+        f"Measured: taking the `f_first[rp]` select off this path, for example by registering "
+        f"the head tag's first bit, changes no cycle count and can gain at most the operand-select "
+        f"delay, {seg['operand_select_ps']:.2f} ps. "
+        f"Hypothesis: a restructured single-cycle `fp32_add` with the same function and the same "
+        f"RNE and subnormal behaviour would have to remove {twenty:.0f} ps to cut this "
+        f"{period:.0f} ps period by 20%. At {mean:.2f} ps per cell that is "
+        f"{levels:.1f} levels of this {depth}-cell cone. "
+        "Examples of that restructure are deciding the swap from the exponent difference computed "
+        "alongside the compare, decoder masks in place of the two decrements, a narrow leading-one "
+        "and shift-amount path, and the rounding increment on 24 bits. "
+        "The basis is the depth above and those serial chains. It is not a measured result.",
+        "",
+    ])
+
+
 def _path_block(record):
     path = record["critical_path"]
+    if path.get("segments"):
+        return _pstar_block(record)
     hist = ", ".join(f"{k} {v:.0f}" for k, v in path.get("cell_delay_ps", {}).items())
     loop = "yes" if path.get("accumulator_loop") else "no"
+    bounds = path["bounds"]
+    if record["design"] == "mx_tile_axi":
+        bounds += " This path was not analysed beyond the cell-class split."
     return "\n".join([
         f"### `{_run_name(record)}`  period {record['period_ps']:.0f} ps, "
         f"WNS {path['slack_ps']:.2f} ps ({'meets' if path['met'] else 'violates'})",
@@ -409,7 +570,7 @@ def _path_block(record):
         f"library setup {path['setup_ps']:.2f} ps, "
         f"clock reconvergence pessimism {path['crpr_ps']:.2f} ps.",
         f"- Cell delay on the combinational cone (ps), largest first: {hist}.",
-        f"- Accumulator loop: {loop}. {path['bounds']}",
+        f"- Accumulator loop: {loop}. {bounds}",
         "",
     ])
 
@@ -434,52 +595,78 @@ def _paragraphs(records, area):
     e5 = at("mx_dot8", 2, stars.get(("mx_dot8", 2), -1))
     tile0 = at("mx_tile_axi", 0, stars.get(("mx_tile_axi", 0), -1))
     lines = ["## What MXFP8 costs over MXFP4, and where the area goes", ""]
+    if tile0:
+        period = float(tile0["period_ps"])
+        t1 = at("mx_tile_axi", 1, period)
+        t2 = at("mx_tile_axi", 2, period)
+        if t1 and t2:
+            r1 = float(t1["area_per_mac_um2"]) / float(tile0["area_per_mac_um2"])
+            r2 = float(t2["area_per_mac_um2"]) / float(tile0["area_per_mac_um2"])
+            lines.append(
+                f"On the routed tile at {period:.0f} ps, area per MAC is "
+                f"{tile0['area_per_mac_um2']:.3f} µm² for FMT 0 (MXFP4), "
+                f"{t1['area_per_mac_um2']:.3f} µm² for FMT 1 ({r1:.2f}× FMT 0) and "
+                f"{t2['area_per_mac_um2']:.3f} µm² for FMT 2 ({r2:.2f}× FMT 0). "
+                f"FMT 1 misses {period:.0f} ps by {-float(t1['wns_ps']):.2f} ps "
+                f"(WNS {t1['wns_ps']:.2f} ps) and FMT 2 misses it by {-float(t2['wns_ps']):.2f} ps "
+                f"(WNS {t2['wns_ps']:.2f} ps). FMT 0 meets it (WNS {tile0['wns_ps']:.2f} ps). "
+                "The MAC figure divides the whole top by 16×32."
+            )
+            lines.append("")
+    lines.extend(_format_vs_fp4(area, e4, e5))
     if e4 and e5:
         ratio = float(e5["area_per_mac_um2"]) / float(e4["area_per_mac_um2"])
         lines.append(
-            f"At the fastest period each format meets "
-            f"({e4['period_ps']:.0f} ps for E4M3, {e5['period_ps']:.0f} ps for E5M2), "
-            f"the routed cell area per MAC is {e4['area_per_mac_um2']:.3f} µm² for E4M3 and "
-            f"{e5['area_per_mac_um2']:.3f} µm² for E5M2, {ratio:.2f}×. "
+            "The second comparison is E4M3 against E5M2, at the fastest period each dot meets "
+            f"({e4['period_ps']:.0f} ps and {e5['period_ps']:.0f} ps). "
+            f"Routed cell area per MAC is {e4['area_per_mac_um2']:.3f} µm² and "
+            f"{e5['area_per_mac_um2']:.3f} µm², {ratio:.2f}×. "
             f"Post-synthesis area, which does not include the clock tree, is "
             f"{e4['synth_area_um2']:.2f} µm² and {e5['synth_area_um2']:.2f} µm² "
             f"({e5['synth_area_um2'] - e4['synth_area_um2']:.2f} µm² more for E5M2). "
-            "Both numbers are one block dot product, 32 MACs, one result per cycle."
+            "Each number is one block dot product, 32 MACs, one result per cycle."
+        )
+        lines.append("")
+        lines.append(
+            "`rtl/mx_dot8.sv` sets MB to 4 for E4M3 and 3 for E5M2, PW to 36 and 64, and SW to 42 and 70. "
+            "The mantissa product is 4×4 bits for E4M3 and 3×3 bits for E5M2, so the E5M2 multipliers "
+            "are smaller. The extra E5M2 area is not in the multipliers."
         )
         lines.append("")
         if e4.get("synth_cellmix_um2") and e5.get("synth_cellmix_um2"):
             delta = _cellmix_delta(e4["synth_cellmix_um2"], e5["synth_cellmix_um2"])
             fa = delta.get("FAx", 0.0) + delta.get("HAxp", 0.0)
-            total = e5["synth_area_um2"] - e4["synth_area_um2"]
             growing = sorted(((k, v) for k, v in delta.items() if v > 1.0), key=lambda kv: -kv[1])
             top = ", ".join(f"{k} {v:.1f} µm²" for k, v in growing[:6])
-            multiply = delta.get("XNOR", 0.0) + delta.get("XOR", 0.0)
-            flops = delta.get("DFFHQNx", 0.0)
-            align_keys = ("AND", "AO", "AOI", "NAND", "NOR", "OA", "OAI", "OR")
-            align = sum(delta.get(k, 0.0) for k in align_keys)
-            align_name = "/".join(align_keys)
+            xor = delta.get("XNOR", 0.0) + delta.get("XOR", 0.0)
             lines.append(
                 "The synthesis cell mix of those two runs (Yosys `stat` in `synth_stat.txt`, "
                 f"chip area {e4['synth_cellmix_um2'].get('chip')} and {e5['synth_cellmix_um2'].get('chip')} µm², "
-                "equal to the recorded synthesis area) is where the extra E5M2 area goes. "
+                "equal to the recorded synthesis area) is the measured delta. "
                 f"Prefixes that grow by more than 1 µm²: {top}. "
-                f"XNOR and XOR grow by {multiply:.1f} µm², full-adder and half-adder cells by {fa:.1f} µm² "
-                f"({fa / total * 100:.0f}% of the {total:.1f} µm² difference), DFFHQNx by {flops:.1f} µm², "
-                f"and {align_name} together by {align:.1f} µm². "
-                "E5M2 forms a 3×3-bit mantissa product shifted into a 70-bit sum; E4M3 forms a 4×4-bit "
-                "product into a 42-bit sum (`rtl/mx_dot8.sv`). The XNOR/XOR growth is the mantissa multiply, "
-                "FAx/HAxp is the carry tree, the extra flip-flops hold the wider stage-0 partial sums, and "
-                f"the {align_name} growth is the alignment into that wider tree. "
-                "The multiply cells and the alignment cells each grow by more than the carry cells."
+                f"XNOR and XOR change by {xor:.1f} µm² and full-adder and half-adder cells by {fa:.1f} µm². "
+                "That growth is consistent with the wider product shift into PW, the 70-bit adder tree "
+                "(XOR/XNOR and FA/HA), the wider stage registers and the wider normalise and round. "
+                "That placement of the cells is a hypothesis."
             )
             lines.append("")
+            if e4.get("dff_cells") is not None and e5.get("dff_cells") is not None:
+                dff_d = int(e5["dff_cells"]) - int(e4["dff_cells"])
+                bit_d = int(e5["sw_scaled_register_bits"]) - int(e4["sw_scaled_register_bits"])
+                lines.append(
+                    "The flip-flop growth is a measurement. "
+                    f"DFFHQNx cells are {int(e4['dff_cells'])} for E4M3 and {int(e5['dff_cells'])} for E5M2, "
+                    f"{dff_d} more. The SW-scaled pipeline registers in `rtl/mx_dot8.sv` are "
+                    f"`s0_ps` (8×SW) and `s1_s.mag` (SW): {int(e4['sw_scaled_register_bits'])} bits and "
+                    f"{int(e5['sw_scaled_register_bits'])} bits, {bit_d} more."
+                )
+                lines.append("")
         else:
             lines.append("Where that extra area sits inside the tree is a hypothesis until a cell mix is recorded.")
             lines.append("")
     else:
         lines.append("The E4M3 and E5M2 fastest-met runs are not both recorded yet.")
         lines.append("")
-    lines.extend(_format_vs_fp4(area, e4, e5))
     lines.extend(_axi_and_array(records, area, tile0, e4, e5))
     return lines
 
@@ -680,21 +867,23 @@ def _experiments(records):
                 f"(achieved period {fail['achieved_period_ps']:.2f} ps) on the same accumulator loop."
             )
         lines.append(
-            "No ORFS knob was adopted. "
+            "Optional step 5 was not run. No tile-only fragment was added, and no flow knob was measured. "
+            "The flow already uses `abc_speed.script`. "
             f"The fastest-met tile path ({met_run['period_ps']:.0f} ps, WNS {met_run['wns_ps']:.2f} ps) "
             "is the per-PE `fp32_add` accumulator: "
             f"combinational {path['combinational_ps']:.2f} ps, of which buffers and inverters are "
             f"{path['buffer_ps']:.2f} ps ({buf_frac:.0f}%), full and half adders {path['fa_ha_ps']:.2f} ps, "
             f"and other mapped logic {path['other_logic_ps']:.2f} ps. "
             f"Clock reconvergence pessimism is {path['crpr_ps']:.2f} ps.{miss} "
-            "The cone is logic-dominated, so a placement or clock-tree knob does not open the next "
-            "50 ps step, which is the bar for adopting a knob and re-running every format. "
-            "`synth/config_p3.mk` and `synth/constraint_p3.sdc` are unchanged, and no "
-            "`synth/config_tile.mk` was added."
+            "Whether a placement or clock-tree knob would move the next period step is a hypothesis; "
+            "this report does not measure one. "
+            "`synth/config_p3.mk` and `synth/constraint_p3.sdc` are unchanged."
         )
     else:
         lines.append(
-            "No ORFS knob was adopted. `synth/config_p3.mk` and `synth/constraint_p3.sdc` are unchanged."
+            "Optional step 5 was not run. No tile-only fragment was added, and no flow knob was measured. "
+            "The flow already uses `abc_speed.script`. "
+            "`synth/config_p3.mk` and `synth/constraint_p3.sdc` are unchanged."
         )
     lines.append("")
     return lines
@@ -834,8 +1023,20 @@ def main(argv):
     ap.add_argument("--note", default="")
     ap.add_argument("--orfs-image")
     ap.add_argument("--dirty", choices=["true", "false"])
+    ap.add_argument("--attach-sta", help="sta_paths.sh log to merge into --out")
     ap.add_argument("--stdout", action="store_true", help="print the report instead of writing it")
     args = ap.parse_args(argv)
+    if args.attach_sta:
+        if not args.out or not args.commit:
+            raise SystemExit("--attach-sta needs --out and --commit")
+        out = Path(args.out)
+        record = json.loads(out.read_text())
+        sta = parse_sta_log(Path(args.attach_sta).read_text(errors="replace"))
+        print(sta_summary(sta, record))
+        attach_sta(record, sta, args.commit)
+        out.write_text(json.dumps(record, indent=1) + "\n")
+        print(f"attached sta segments to {out}")
+        return 0
     if args.compare:
         fresh = json.loads(Path(args.compare[0]).read_text())
         record = json.loads(Path(args.compare[1]).read_text())

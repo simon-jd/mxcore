@@ -309,10 +309,10 @@ mx_dot8), `formal/mx_tile.sby`, `docs/results/formal_p3.md`.
 ### Task 21: ASAP7 PPA for the tile
 
 **Files:** The parameterised `synth/config_p3.mk` and `synth/constraint_p3.sdc` superseded
-`synth/config_tile.mk` and `synth/constraint_tile.sdc` (neither was added; no tile-only ORFS knob met the
-50 ps bar). `scripts/synth.sh` already takes the design. Latency is the contract section 7 table via
-`model/timing.py`, not `// LATENCY:` lines in the RTL. `docs/results/ppa_p3.md` is rendered from
-`docs/results/ppa_p3/*.json` by `tools/ppa_report.py`.
+`synth/config_tile.mk` and `synth/constraint_tile.sdc` (neither was added; the optional tile-only ORFS
+fragment was not run). The flow already uses `abc_speed.script`. `scripts/synth.sh` already takes the design.
+Latency is the contract section 7 table via `model/timing.py`, not `// LATENCY:` lines in the RTL.
+`docs/results/ppa_p3.md` is rendered from `docs/results/ppa_p3/*.json` by `tools/ppa_report.py`.
 
 - [x] Runs:
   - `mx_dot8` FMT 1 and 2 at 1100 ps, with a 50 ps sweep down to the fastest met;

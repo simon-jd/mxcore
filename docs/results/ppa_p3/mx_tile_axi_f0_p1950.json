@@ -2,7 +2,7 @@
  "design": "mx_tile_axi",
  "param": 0,
  "fmt": 0,
- "commit": "cfffc907b25c8d778ca8b96ac5d9d15c5b12057d",
+ "commit": "273f1972292a80434f0f4c1e4ec3d01683c92f9f",
  "dirty": false,
  "orfs_image": "openroad/orfs@sha256:232178156fe8d320b2f025fd01c9a43d69e61ae9ff4ee98b45e77d4ffbd1b124",
  "period_ps": 1950.0,
@@ -21,7 +21,7 @@
  "achieved_period_ps": 1950.0,
  "blocks_per_s_per_um2": 393612.50546291104,
  "area_per_mac_um2": 40.7142578125,
- "elapsed_s": 2576,
+ "elapsed_s": 1835,
  "rtlil_sha1": "7e8ba6699c",
  "drc_violations": 0,
  "flow_yosys": "Yosys 0.68+post (git sha1 UNKNOWN, Release, GNU /usr/local/bin/wrapped-cc/g++ 15.2.0)",
@@ -39,6 +39,8 @@
   "launch_clk_ps": 210.39,
   "clk_to_q_ps": 54.02,
   "combinational_ps": 1868.4,
+  "cone_cells": 88,
+  "mean_cell_ps": 21.23,
   "setup_ps": 0.12,
   "crpr_ps": 3.01,
   "fa_ha_ps": 185.66,
@@ -55,7 +57,70 @@
    "AOI": 77.28
   },
   "accumulator_loop": true,
-  "bounds": "per-PE single-cycle fp32_add. The tag-FIFO read pointer selects the accumulator operand (first k-step adds zero) and whether the sum is written to acc or res, and the path ends in that register. The combinational cone is fp32_add."
+  "bounds": "per-PE single-cycle fp32_add. The tag-FIFO read pointer selects the accumulator operand (first k-step adds zero) and whether the sum is written to acc or res, and the path ends in that register. The combinational cone is fp32_add.",
+  "segments": {
+   "a": {
+    "startpoint": "u_tile.g_row[1].g_col[1].u_pe.rp[0]$_SDFFE_PN0P_",
+    "endpoint": "u_tile.g_row[1].g_col[1].u_pe.res[26]$_DFFE_PP_",
+    "arrival_ps": 2132.81,
+    "combinational_ps": 1868.4,
+    "cell_count": 88,
+    "slack_ps": 18.62,
+    "launch_clk_ps": 210.39,
+    "clk_to_q_ps": 54.02,
+    "setup_ps": 0.12,
+    "crpr_ps": 3.01
+   },
+   "b": {
+    "startpoint": "u_tile.g_row[1].g_col[1].u_pe.acc[13]$_DFFE_PP_",
+    "endpoint": "u_tile.g_row[1].g_col[1].u_pe.res[26]$_DFFE_PP_",
+    "arrival_ps": 2072.77,
+    "combinational_ps": 1808.63,
+    "cell_count": 85,
+    "slack_ps": 82.81,
+    "launch_clk_ps": 209.46,
+    "clk_to_q_ps": 54.68,
+    "setup_ps": 0.12,
+    "crpr_ps": 7.17
+   },
+   "c": {
+    "startpoint": "u_tile.g_row[1].g_col[1].u_pe.g_fp4.u_dot.out_fp32[12]$_SDFFCE_PP0P_",
+    "endpoint": "u_tile.g_row[1].g_col[1].u_pe.res[26]$_DFFE_PP_",
+    "arrival_ps": 2061.55,
+    "combinational_ps": 1814.61,
+    "cell_count": 84,
+    "slack_ps": 89.4,
+    "launch_clk_ps": 206.1,
+    "clk_to_q_ps": 40.84,
+    "setup_ps": 0.12,
+    "crpr_ps": 2.53
+   },
+   "operand_select_ps": 59.77
+  },
+  "sta_script": "scripts/sta_paths.sh",
+  "sta_commit": "273f1972292a80434f0f4c1e4ec3d01683c92f9f",
+  "sta_wns_ps": 0.0,
+  "sta_worst_slack_ps": 18.62
  },
- "experiment": null
+ "experiment": null,
+ "synth_cellmix_um2": {
+  "AND": 2024.727,
+  "AO": 1837.342,
+  "AOI": 1318.003,
+  "BUFx": 771.006,
+  "DFFHQNx": 2420.0,
+  "FAx": 2920.0,
+  "HAxp": 1500.0,
+  "INVx": 1831.94,
+  "MAJx": 0.131,
+  "NAND": 553.529,
+  "NOR": 1203.682,
+  "OA": 1573.237,
+  "OAI": 320.76,
+  "OR": 814.774,
+  "TIELOx": 0.044,
+  "XNOR": 864.201,
+  "XOR": 534.226,
+  "chip": 20485.235
+ }
 }
