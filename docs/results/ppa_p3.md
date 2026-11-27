@@ -26,7 +26,7 @@ Cell area is the standard-cell area after synthesis and after routing. Core area
 
 ## Sweep history
 
-A period meets when WNS is at least zero. Elapsed time is the ORFS `Total` line in `flow.log`. The pre-WP05 row is the FMT 0 tile at 1100 ps on the RTL before WP04/WP05; it is not a result.
+A period meets when WNS is at least zero. Elapsed time is the ORFS `Total` line in `flow.log`. The `mx_tile_axi_f0_p1100_pre_wp05` row is the FMT 0 tile at 1100 ps on the RTL of b13bc30, before the later changes to `rtl/mx_tile.sv`, `rtl/mx_csr.sv` and `rtl/mx_tile_axi.sv`; it is an experiment, not a result.
 
 | run | period (ps) | WNS (ps) | TNS (ps) | met | elapsed (s) | hold WNS (ps) | DRC | note |
 |---|---:|---:|---:|:---:|---:|---:|---:|---|
@@ -83,7 +83,20 @@ From the first `report_checks -path_delay max` in `6_finish.rpt`. The combinatio
 - Cell-class split of the same cone, for reference: full/half adders 185.66 ps, buffers and inverters 194.73 ps, other mapped logic 1488.00 ps. Largest prefixes: OA 439, OR 301, AND 286, AO 222, HAxp 186, BUFx 99, INVx 95, AOI 77.
 - STA segments from `scripts/sta_paths.sh` at commit `273f1972292a` (same SDC and SPEF as the final report). (a) rp flops to res/acc: arrival 2132.81 ps, combinational 1868.40 ps, 88 cells, `u_tile.g_row[1].g_col[1].u_pe.rp[0]$_SDFFE_PN0P_` to `u_tile.g_row[1].g_col[1].u_pe.res[26]$_DFFE_PP_`. (b) acc flops to res/acc: arrival 2072.77 ps, combinational 1808.63 ps, 85 cells, `u_tile.g_row[1].g_col[1].u_pe.acc[13]$_DFFE_PP_` to `u_tile.g_row[1].g_col[1].u_pe.res[26]$_DFFE_PP_`. Segment (b) ends at the same register. (c) dot-unit output register `out_fp32` (the y operand) to res/acc: arrival 2061.55 ps, combinational 1814.61 ps, 84 cells, `u_tile.g_row[1].g_col[1].u_pe.g_fp4.u_dot.out_fp32[12]$_SDFFCE_PP0P_` to `u_tile.g_row[1].g_col[1].u_pe.res[26]$_DFFE_PP_`.
 - Serial structures of `rtl/fp32_add.sv` on this path, all in the one accumulation cycle. The 31-bit magnitude compare finishes before the exponent subtract (lines 32-43). The alignment mask is `(27'd1 << d) - 27'd1` (line 45). The significands then take a 28-bit add or subtract (line 48). A 28-step priority loop finds the leading one (line 51). 32-bit `be`/`lsb` arithmetic drives the variable shift, and the sticky mask is `(28'd1 << (lsb - 1)) - 1` (lines 52-62). The result is packed with a 32-bit add (line 66). `rtl/mx_pe.sv` lines 61 and 72 put `f_first[rp]` in front of the x operand.
-- RTL-local headroom, not implemented. Measured: taking the `f_first[rp]` select off this path, for example by registering the head tag's first bit, changes no cycle count and can gain at most the operand-select delay, 59.77 ps. Hypothesis: a restructured single-cycle `fp32_add` with the same function and the same RNE and subnormal behaviour would have to remove 390 ps to cut this 1950 ps period by 20%. At 21.23 ps per cell that is 18.4 levels of this 88-cell cone. Examples of that restructure are deciding the swap from the exponent difference computed alongside the compare, decoder masks in place of the two decrements, a narrow leading-one and shift-amount path, and the rounding increment on 24 bits. The basis is the depth above and those serial chains. It is not a measured result.
+- RTL-local headroom: analysis only, not implemented. Measured: taking the `f_first[rp]` select off this path, for example by registering the head tag's first bit, changes no cycle count and can gain at most the operand-select delay, 59.77 ps.
+
+Serial runs measured on this path (`critical_path.serial_runs`, cut from the excerpt `docs/results/ppa_p3/mx_tile_axi_f0_p1950.path.txt`): maximal runs of three or more consecutive cone cells that are all carry/ripple cells (AO21, OA21, AO221, OA211 and their inverting forms) or all wide OR/AND cells (OR3 to OR5, AND3 to AND5).
+
+| class | first | last | length | delay (ps) |
+|---|---|---|---:|---:|
+| wide_or_and | `_218875_` | `_218896_` | 3 | 111.95 |
+| carry_ripple | `_219012_` | `_264897_` | 3 | 60.78 |
+| carry_ripple | `_229416_` | `_229986_` | 11 | 215.74 |
+| carry_ripple | `_267115_` | `_267123_` | 6 | 109.40 |
+
+Total 497.87 ps in 23 of the path's 88 cells, 27.5% of the 1808.63 ps fp32_add cone.
+
+Hypothesis: a restructured single-cycle `fp32_add` (same function, same RNE and subnormal results, still one accumulation per cycle) is expected to cut P* by 20% or more, that is by at least 390 ps from 1950 ps. Estimate from the runs above: the carry/ripple runs in parallel-prefix form (ceil(log2(n+1)) levels for an n-cell run, at that run's own mean cell delay) take out about 212.25 ps. The wide OR/AND run, near the start of the path (excerpt), is already a reduction tree; it is consistent with the 31-bit magnitude compare that lines 32-43 put in front of the exponent subtract, and computing the exponent difference alongside that compare takes it off the path: 111.95 ps. Together 324.20 ps. The remaining 65.80 ps is 3.1 cells at the path's 21.23 ps mean, out of the 65 path cells outside the runs. It has to come from serial operations the run measure does not isolate. The RTL on this cone also has the alignment-mask decrement (line 45), the 32-bit `be`/`lsb` arithmetic and the sticky-mask decrement (lines 52-62) and the separate 32-bit rounding and packing add (line 66); a decoded mask, a narrow shift-amount path or rounding folded into the significand add each remove a carry-propagate stage. This is an estimate from the measured runs, not a measured result: no restructured `fp32_add` was written or synthesised, and changing it would invalidate the phase-3 mutation, formal, coverage and tile PPA records.
 
 ### `mx_tile_axi_f0_p2000`  period 2000 ps, WNS 19.68 ps (meets)
 
@@ -125,7 +138,7 @@ From the first `report_checks -path_delay max` in `6_finish.rpt`. The combinatio
 
 On the routed tile at 1950 ps, area per MAC is 40.714 µm² for FMT 0 (MXFP4), 83.012 µm² for FMT 1 (2.04× FMT 0) and 105.970 µm² for FMT 2 (2.60× FMT 0). FMT 1 misses 1950 ps by 14.26 ps (WNS -14.26 ps) and FMT 2 misses it by 42.16 ps (WNS -42.16 ps). FMT 0 meets it (WNS 18.62 ps). The MAC figure divides the whole top by 16×32.
 
-Hierarchical synthesis area (no flatten, no place-and-route) from `scripts/synth_area.sh` at commit `c85a316072c0`. Each number is that module's area including its submodules. It is not the flattened synthesis area in the table above, and it is not a routed area.
+Hierarchical synthesis area (no flatten, no place-and-route) from `scripts/synth_area.sh` at commit `2fd39945693a`. Each number is that module's area including its submodules. It is not the flattened synthesis area in the table above, and it is not a routed area.
 
 One `mx_dot` ARCH 1 (MXFP4, one block per cycle) is 1370.1 µm². One E4M3 `mx_dot8` is 2622.4 µm², 1.91× the MXFP4 dot. One E5M2 `mx_dot8` is 3485.6 µm², 2.54× the MXFP4 dot and 1.33× the E4M3 dot.
 
@@ -144,7 +157,7 @@ The second comparison is E4M3 against E5M2, at the fastest period each dot meets
 
 The synthesis cell mix of those two runs (Yosys `stat` in `synth_stat.txt`, chip area 2293.492 and 3025.204 µm², equal to the recorded synthesis area) is the measured delta. Prefixes that grow by more than 1 µm²: XNOR 170.5 µm², FAx 112.7 µm², DFFHQNx 74.9 µm², OA 60.8 µm², INVx 55.6 µm², OR 49.5 µm². XNOR and XOR change by 195.9 µm² and full-adder and half-adder cells by 128.4 µm². That growth is consistent with the wider product shift into PW, the 70-bit adder tree (XOR/XNOR and FA/HA), the wider stage registers and the wider normalise and round. That placement of the cells is a hypothesis.
 
-The flip-flop growth is a measurement. DFFHQNx cells are 976 for E4M3 and 1233 for E5M2, 257 more. The SW-scaled pipeline registers in `rtl/mx_dot8.sv` are `s0_ps` (8×SW) and `s1_s.mag` (SW): 378 bits and 630 bits, 252 more.
+The flip-flop growth is a measurement. Flip-flop cells (`dff_cells`, counted from `synth_stat.txt`) are 976 for E4M3 and 1233 for E5M2, 257 more. The SW-scaled pipeline registers in `rtl/mx_dot8.sv` are `s0_ps` (8×SW) and `s1_s.mag` (SW): 378 bits and 630 bits, 252 more.
 
 ## What the AXI wrapper costs
 
@@ -159,7 +172,7 @@ Both dot formats meet 1050 ps (E4M3 WNS 11.74 ps at 1050 ps, E5M2 WNS 6.44 ps at
 
 FMT 1 misses 1950 ps (WNS -14.26 ps, achieved 1964.3 ps, routed area 42502.20 µm²). FMT 2 misses 1950 ps (WNS -42.16 ps, achieved 1992.2 ps, routed area 54256.60 µm²).
 
-## Flow experiments and the pre-WP05 tile run
+## Flow experiments and the earlier-RTL tile run
 
 - `mx_tile_axi_f0_p1100_pre_wp05` (pre-WP05): period 1100 ps, WNS -831.93 ps, TNS -745156.00 ps, violates. Adopted: False. Not a result for P*. Completed run build/synth/mx_tile_axi_f0_p1100 (flow.log mtime 2026-11-25 17:45:29 -0800), RTLIL sha1 prefix 22b7350646, on the RTL committed in b13bc30. A run of the same design at HEAD cfffc90 canonicalises to 7e8ba6699c, because rtl/mx_tile.sv, rtl/mx_csr.sv and rtl/mx_tile_axi.sv changed in bf85a4c (2026-11-26 07:12:31 -0800). The source SDC in the work dir still matches synth/constraint_p3.sdc and the Yosys banner matches the pinned image. WNS is -831.9 ps, so the achieved period is 1931.9 ps, and the critical path is the per-PE fp32_add. The incomplete 1950 ps and 2000 ps directories from that day are the same RTLIL prefix and did not finish; they are not records.
 
