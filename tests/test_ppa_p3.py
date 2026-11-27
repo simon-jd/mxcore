@@ -14,18 +14,24 @@ import pytest
 from model.timing import timing
 from tools.ppa_report import (
     INPUTS,
+    attach_dff,
+    attach_serial_runs,
+    attach_sta,
     compare,
+    dff_cells_from_stat,
+    headroom_estimate,
     is_result,
     k_steps_per_cycle,
     load_records,
     orfs_image,
-    attach_serial_runs,
-    attach_sta,
     parse_cellmix,
     parse_setup_path,
     parse_sta_log,
+    prefix_levels,
+    register_bits_from_rtl,
     render,
     serial_runs_from_report,
+    setup_excerpt,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -150,7 +156,7 @@ def test_pre_wp05_tile_is_an_experiment():
     assert float(record["wns_ps"]) < 0
     diff = subprocess.run(
         ["git", "diff", "--quiet", record["commit"], "HEAD", "--", "rtl/mx_tile.sv"], cwd=ROOT)
-    assert diff.returncode != 0, "the pre-WP05 RTL must differ from HEAD, or it is not that experiment"
+    assert diff.returncode != 0, "the experiment RTL must differ from HEAD, or it is not that experiment"
 
 
 def _base():
@@ -298,7 +304,7 @@ def test_stored_input_port_path_matches_the_parser():
 
 
 def test_short_report_counts_cell_output_arcs_not_the_endpoint():
-    """The pre-WP05 finish report prints delay and time only. Each of those lines is one output arc."""
+    """The 1100 ps experiment's finish report prints delay and time only. Each of those lines is one output arc."""
     text = """
 finish report_checks -path_delay max
 Startpoint: rp$_DFF_
@@ -325,7 +331,7 @@ Endpoint: res$_DFF_
 
 
 def test_reparsed_paths_record_cone_depth():
-    """Finish reports that are still on disk were reparsed. The pre-WP05 cone is 100 cells."""
+    """Finish reports that are still on disk were reparsed. The 1100 ps experiment cone is 100 cells."""
     want = {
         "mx_dot8_f1_p1000.json",
         "mx_dot8_f1_p1050.json",
@@ -360,6 +366,22 @@ def test_cellmix_prefix_sum_is_the_chip_area():
         assert abs(total - chip) / chip <= 0.005, (record["_file"], total, chip)
         assert abs(chip - float(record["synth_area_um2"])) / float(record["synth_area_um2"]) <= 0.0005, (
             record["_file"], chip, record["synth_area_um2"])
+
+
+def test_every_ppa_p3_file_is_checked_here():
+    """tools/provenance.py delegates docs/results/ppa_p3/ to this module. Each file there must be a run record,
+    area_hier.json, or the path excerpt of a run record (each has its own test above)."""
+    runs = {r["_file"][:-len(".json")] for r in records()}
+    for path in sorted((ROOT / "docs/results/ppa_p3").iterdir()):
+        name = path.name
+        if name.endswith(".json"):
+            assert name == "area_hier.json" or name[:-len(".json")] in runs, name
+        elif name.endswith(".path.txt"):
+            assert name[:-len(".path.txt")] in runs, name
+        else:
+            raise AssertionError(f"unchecked file docs/results/ppa_p3/{name}")
+    assert (ROOT / "docs/results/ppa_p3.md").is_file()
+    assert PSTAR_EXCERPT.is_file()
 
 
 def test_load_records_skips_non_run_json(tmp_path):
@@ -454,7 +476,8 @@ def test_area_paragraph_uses_the_routed_tile_and_not_the_multipliers():
     e5 = by_file["mx_dot8_f2_p1050.json"]
     assert str(int(e4["dff_cells"])) in text and str(int(e5["dff_cells"])) in text
     assert str(int(e5["dff_cells"]) - int(e4["dff_cells"])) in text
-    assert str(int(e5["sw_scaled_register_bits"]) - int(e4["sw_scaled_register_bits"])) in text
+    bits4, bits5 = 9 * int(sw.group(1)), 9 * int(sw.group(2))
+    assert f"{bits4} bits and {bits5} bits, {bits5 - bits4} more" in text
     # The stated DFF area is not required. The cell-count sentence must use the records, not a retuned total.
     assert "The flip-flop growth is a measurement." in text
 
@@ -556,38 +579,149 @@ def test_attach_serial_runs_keeps_every_other_path_field():
     assert "serial_runs" not in before["critical_path"]
 
 
-def test_pstar_serial_runs_match_the_finish_report_and_leave_the_path():
-    """Reparsing the P* finish report adds serial_runs and changes nothing else."""
-    report = (ROOT / "build/synth/mx_tile_axi_f0_p1950/work/reports/asap7"
-              / "mx_tile_axi_f0/base/6_finish.rpt")
-    assert report.is_file(), report
-    record = next(r for r in records() if r["_file"] == "mx_tile_axi_f0_p1950.json")
+PSTAR = "mx_tile_axi_f0_p1950"
+PSTAR_EXCERPT = ROOT / "docs/results/ppa_p3" / f"{PSTAR}.path.txt"
+PSTAR_BUILD_REPORT = ROOT / "build/synth" / PSTAR / "work/reports/asap7/mx_tile_axi_f0/base/6_finish.rpt"
+
+
+def _pstar_record():
+    return next(r for r in records() if r["_file"] == f"{PSTAR}.json")
+
+
+def test_pstar_path_excerpt_is_the_record_path():
+    """The committed excerpt is the P* finish report's first setup path, and the record's path is its parse.
+
+    build/ is not in a clean clone, so the excerpt is the evidence there. Where the run directory still
+    exists, the excerpt must be exactly what tools/ppa_report.py --excerpt cuts from its 6_finish.rpt.
+    """
+    text = PSTAR_EXCERPT.read_text()
+    assert text.startswith("finish report_checks -path_delay max\n")
+    record = _pstar_record()
     path = record["critical_path"]
-    fresh = parse_setup_path(report.read_text(errors="replace"))
+    fresh = parse_setup_path(text)
     for key, value in fresh.items():
         assert path[key] == value, key
+    assert path["slack_ps"] == pytest.approx(float(record["wns_ps"]), abs=0.005)
     assert path["cone_cells"] == 88
     assert path["mean_cell_ps"] == pytest.approx(21.23)
     assert path["segments"]["a"]["startpoint"] == path["startpoint"]
     assert path["segments"]["a"]["endpoint"] == path["endpoint"]
     assert path["segments"]["operand_select_ps"] == pytest.approx(59.77)
     runs = path["serial_runs"]
-    assert runs == serial_runs_from_report(report.read_text(errors="replace"))
-    assert runs["total_delay_ps"] == pytest.approx(
-        sum(item["delay_ps"] for item in runs["runs"]))
+    assert runs == serial_runs_from_report(text)
+    assert runs["total_delay_ps"] == pytest.approx(sum(item["delay_ps"] for item in runs["runs"]))
     assert runs["total_delay_ps"] > 0
+    if PSTAR_BUILD_REPORT.is_file():
+        assert setup_excerpt(PSTAR_BUILD_REPORT.read_text(errors="replace")) == text
 
 
-def test_pstar_headroom_states_whether_twenty_percent_is_expected():
-    """The hypothesis says whether a restructured fp32_add is expected to cut P* by 20%."""
+def test_setup_excerpt_is_the_first_setup_path_verbatim():
+    text = "header\n" + _SERIAL_PATH.lstrip("\n") + "\nfinish report_checks -path_delay max reg to reg\nmore\n"
+    cut = setup_excerpt(text)
+    assert cut.startswith("finish report_checks -path_delay max\n")
+    assert cut.rstrip("\n").endswith("62.93   slack (MET)")
+    assert "reg to reg" not in cut
+    assert parse_setup_path(cut) == parse_setup_path(text)
+
+
+def test_prefix_estimate_rule():
+    """An n-cell ripple is a prefix over n+1 signals: ceil(log2(n+1)) levels in parallel-prefix form."""
+    assert [prefix_levels(n) for n in (3, 6, 11)] == [2, 3, 4]
+    runs = {"runs": [
+        {"class": "carry_ripple", "length": 11, "delay_ps": 220.0},
+        {"class": "carry_ripple", "length": 3, "delay_ps": 60.0},
+        {"class": "wide_or_and", "length": 3, "delay_ps": 90.0},
+    ], "total_delay_ps": 370.0}
+    est = headroom_estimate(runs)
+    assert est["prefix_ps"] == pytest.approx(220.0 * (1 - 4 / 11) + 60.0 * (1 - 2 / 3), abs=0.01)
+    assert est["reorder_ps"] == pytest.approx(90.0)
+    assert est["total_ps"] == pytest.approx(est["prefix_ps"] + est["reorder_ps"], abs=0.01)
+
+
+def test_pstar_headroom_answers_twenty_percent_from_the_serial_runs():
+    """One explicit answer on a 20% cut of P*, backed by every stored serial run and the estimate from them."""
     text = render(records())
     parts = re.split(r"(?=^### )", text, flags=re.M)
-    pstar = next(p for p in parts if p.startswith("### `mx_tile_axi_f0_p1950`"))
+    pstar = next(p for p in parts if p.startswith(f"### `{PSTAR}`"))
     hyp = pstar.split("Hypothesis:", 1)[1]
-    has_not = "is not expected to" in hyp
-    has_yes = "is expected to" in hyp.replace("is not expected to", "")
+    has_not = "is not expected to cut" in hyp
+    has_yes = "is expected to cut" in hyp.replace("is not expected to cut", "")
     assert has_not != has_yes
-    record = next(r for r in records() if r["_file"] == "mx_tile_axi_f0_p1950.json")
-    total = record["critical_path"]["serial_runs"]["total_delay_ps"]
-    assert f"{total:.2f} ps" in pstar
-    assert f"{total:.2f} ps" in hyp
+    record = _pstar_record()
+    period = float(record["period_ps"])
+    runs = record["critical_path"]["serial_runs"]
+    for run in runs["runs"]:
+        row = (f"| {run['class']} | `{run['first']}` | `{run['last']}` | {run['length']} | "
+               f"{run['delay_ps']:.2f} |")
+        assert row in pstar, row
+    assert f"{runs['total_delay_ps']:.2f} ps" in pstar
+    est = headroom_estimate(runs)
+    for value in (est["prefix_ps"], est["reorder_ps"], est["total_ps"]):
+        assert f"{value:.2f} ps" in hyp
+    assert f"{0.2 * period:.0f} ps" in hyp
+    remainder = 0.2 * period - est["total_ps"]
+    assert f"{remainder:.2f} ps" in hyp
+    assert "not implemented" in pstar.lower()
+
+
+def test_dff_cells_come_from_the_stat_and_register_bits_from_the_rtl():
+    """dff_cells is counted from synth_stat.txt by the tool. RTL widths are not run data."""
+    text = """
+    21107 2.29E+03    21107 2.29E+03 cells
+      970  282.854      970  282.854   DFFHQNx1_ASAP7_75t_R
+        6    2.748        6    2.748   DFFHQNx2_ASAP7_75t_R
+     1034   211.06     1034   211.06   FAx1_ASAP7_75t_R
+   Chip area for module '\\mx_dot8': 496.662
+"""
+    assert dff_cells_from_stat(text) == 976
+    for record in records():
+        assert "sw_scaled_register_bits" not in record, record["_file"]
+    rtl = (ROOT / "rtl/mx_dot8.sv").read_text()
+    sw = re.search(r"localparam int SW\s*=\s*E4 \? (\d+) : (\d+)", rtl)
+    assert register_bits_from_rtl(rtl) == (9 * int(sw.group(1)), 9 * int(sw.group(2)))
+
+
+def test_attach_dff_needs_the_recorded_cell_mix():
+    stat = """
+     970  282.854      970  282.854   DFFHQNx1_ASAP7_75t_R
+    1034   211.06     1034   211.06   FAx1_ASAP7_75t_R
+   Chip area for module '\\mx_dot8': 493.914
+"""
+    record = {"synth_cellmix_um2": parse_cellmix(stat), "sw_scaled_register_bits": 1}
+    attach_dff(record, stat)
+    assert record["dff_cells"] == 970
+    assert "sw_scaled_register_bits" not in record
+    other = {"synth_cellmix_um2": {"FAx": 1.0, "chip": 1.0}}
+    with pytest.raises(SystemExit):
+        attach_dff(other, stat)
+
+
+@pytest.mark.parametrize("change", ["script", "env", "untracked-rtl", "synth"])
+def test_synth_area_refuses_a_dirty_or_untracked_input(tmp_path, change):
+    """Run the working tree's synth_area.sh in a scratch repository with one input changed: it must refuse."""
+    repo = tmp_path / "repo"
+    for rel in ("scripts/synth_area.sh", "scripts/env.sh", "rtl/fp32_add.sv", "synth/config_p3.mk"):
+        dest = repo / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes((ROOT / rel).read_bytes())
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+    subprocess.run(git + ["init", "-q"], cwd=repo, check=True)
+    subprocess.run(git + ["add", "-A"], cwd=repo, check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "base"], cwd=repo, check=True)
+    if change == "script":
+        with open(repo / "scripts/synth_area.sh", "a") as fh:
+            fh.write("# local edit\n")
+    elif change == "env":
+        with open(repo / "scripts/env.sh", "a") as fh:
+            fh.write("# local edit\n")
+    elif change == "untracked-rtl":
+        (repo / "rtl/extra.sv").write_text("module extra; endmodule\n")
+    else:
+        with open(repo / "synth/config_p3.mk", "a") as fh:
+            fh.write("# local edit\n")
+    run = subprocess.run(["bash", "scripts/synth_area.sh"], cwd=repo, capture_output=True, text=True,
+                         timeout=60)
+    assert run.returncode == 2, run.stdout + run.stderr
+    assert "refusing" in run.stderr
+    assert not (repo / "docs").exists()
+    assert not (repo / "build").exists()
