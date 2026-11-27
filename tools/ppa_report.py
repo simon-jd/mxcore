@@ -16,9 +16,15 @@ usage:
   tools/ppa_report.py --attach-serial REPORT --out RECORD.json
       Store critical_path.serial_runs from the first setup path of REPORT.
       Every other critical_path field must match a fresh parse of that report.
+  tools/ppa_report.py --excerpt OUTDIR --out FILE
+      Write the first setup path of OUTDIR's 6_finish.rpt, verbatim, to FILE.
+  tools/ppa_report.py --attach-dff OUTDIR --out RECORD.json
+      Store dff_cells counted from OUTDIR's synth_stat.txt. The cell mix of that
+      stat must equal the record's synth_cellmix_um2.
 """
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -32,7 +38,7 @@ REPORT = ROOT / "docs/results/ppa_p3.md"
 AREA_HIER = RECORDS / "area_hier.json"
 
 # Synthesis inputs per design. A record's commit must still match HEAD on these paths,
-# except a labelled experiment (the pre-WP05 tile run, whose RTL has since changed).
+# except a labelled experiment (the 1100 ps tile run on the b13bc30 RTL, which has since changed).
 INPUTS = {
     "mx_dot": ["rtl/mx_dot.sv", "synth/config.mk", "synth/constraint.sdc"],
     "mx_dot8": ["rtl/mx_dot8.sv", "synth/config_p3.mk", "synth/constraint_p3.sdc"],
@@ -235,6 +241,43 @@ def _setup_section(text: str) -> str:
     return body[:end if end > 0 else None]
 
 
+def setup_excerpt(text: str) -> str:
+    """The first `report_checks -path_delay max` of a finish report, from its title line to the slack line."""
+    marker = "finish report_checks -path_delay max"
+    start = text.find(marker)
+    if start < 0:
+        raise ValueError("finish report has no setup path")
+    end = text.find("\n====", start)
+    body = text[start:end if end > 0 else None]
+    slack = list(re.finditer(r"^.*slack \((?:MET|VIOLATED)\)[ \t]*$", body, re.M))
+    if not slack:
+        raise ValueError("setup path has no slack line")
+    return body[:slack[0].end()] + "\n"
+
+
+def prefix_levels(length: int) -> int:
+    """Levels of a parallel-prefix form of an n-cell ripple (a prefix over n+1 signals)."""
+    return math.ceil(math.log2(length + 1))
+
+
+def headroom_estimate(serial: dict) -> dict:
+    """Delay a restructure could take out of the measured serial runs. An estimate, not a measurement.
+
+    carry/ripple runs: the same cells in parallel-prefix form, prefix_levels(n) levels at the run's own
+    mean cell delay. wide OR/AND runs are already reduction trees; only moving them off the path removes them.
+    """
+    prefix = 0.0
+    reorder = 0.0
+    for run in serial["runs"]:
+        delay, length = float(run["delay_ps"]), int(run["length"])
+        if run["class"] == "carry_ripple":
+            prefix += delay * (1.0 - prefix_levels(length) / length)
+        elif run["class"] == "wide_or_and":
+            reorder += delay
+    return {"prefix_ps": round(prefix, 2), "reorder_ps": round(reorder, 2),
+            "total_ps": round(round(prefix, 2) + round(reorder, 2), 2)}
+
+
 def _cone_output_arcs(section: str):
     """(instance, liberty name, incremental delay) for each cone output arc.
 
@@ -356,6 +399,32 @@ def parse_cellmix(text: str) -> dict:
     return out
 
 
+def dff_cells_from_stat(text: str) -> int:
+    """Number of flip-flop cells (liberty names starting DFF) in a Yosys `stat` report."""
+    area = r"\d+(?:\.\d+)?(?:[eE][-+]?\d+)?"
+    return sum(int(m.group(1)) for m in re.finditer(
+        rf"^\s+(\d+)\s+{area}\s+\d+\s+{area}\s+(DFF\S*_\S+)\s*$", text, re.M))
+
+
+def attach_dff(record: dict, stat_text: str) -> dict:
+    """Store dff_cells from the run's synth_stat.txt; that stat must be the one the record's cell mix came from."""
+    fresh = parse_cellmix(stat_text)
+    if fresh != record.get("synth_cellmix_um2"):
+        raise SystemExit("synth_stat.txt does not give the record's synth_cellmix_um2; not the same netlist")
+    record["dff_cells"] = dff_cells_from_stat(stat_text)
+    # RTL widths are read from rtl/mx_dot8.sv when the report is rendered; they are not run data.
+    record.pop("sw_scaled_register_bits", None)
+    return record
+
+
+def register_bits_from_rtl(rtl_text: str):
+    """(E4M3, E5M2) bits of the SW-wide pipeline registers of rtl/mx_dot8.sv: s0_ps (8×SW) and s1_s.mag (SW)."""
+    sw = re.search(r"localparam int SW\s*=\s*E4 \? (\d+) : (\d+)", rtl_text)
+    if not sw:
+        raise ValueError("rtl/mx_dot8.sv has no SW localparam")
+    return 9 * int(sw.group(1)), 9 * int(sw.group(2))
+
+
 def _flow_facts(outdir: Path) -> dict:
     log = (outdir / "flow.log").read_text(errors="replace") if (outdir / "flow.log").exists() else ""
     elapsed = re.findall(r"^Total\s+(\d+)\s+", log, re.M)
@@ -394,7 +463,9 @@ def build_record(outdir: Path, commit, reused, basis, experiment, note) -> dict:
         "experiment": None if not experiment else {"name": experiment, "adopted": False, "note": note or ""},
     })
     if stats:
-        record["synth_cellmix_um2"] = parse_cellmix(stats[0].read_text(errors="replace"))
+        stat_text = stats[0].read_text(errors="replace")
+        record["synth_cellmix_um2"] = parse_cellmix(stat_text)
+        record["dff_cells"] = dff_cells_from_stat(stat_text)
     record.pop("_file", None)
     return record
 
@@ -603,14 +674,25 @@ def _pstar_block(record):
     serial_total = float(serial["total_delay_ps"])
     cone_b = float(b["combinational_ps"])
     serial_pct = 100.0 * serial_total / cone_b
-    longest = max(serial["runs"], key=lambda item: item["delay_ps"])
-
-    def _run_class(name):
-        return "carry/ripple" if name == "carry_ripple" else "wide OR/AND"
-
-    serial_bits = ", ".join(
-        f"{_run_class(item['class'])} length {item['length']} {item['delay_ps']:.2f} ps"
-        for item in serial["runs"])
+    run_cells = sum(int(item["length"]) for item in serial["runs"])
+    est = headroom_estimate(serial)
+    remainder = round(twenty - est["total_ps"], 2)
+    serial_rows = [
+        f"| {item['class']} | `{item['first']}` | `{item['last']}` | {item['length']} | "
+        f"{item['delay_ps']:.2f} |"
+        for item in serial["runs"]
+    ]
+    if remainder > 0:
+        rest = (
+            f"The remaining {remainder:.2f} ps is {remainder / mean:.1f} cells at the path's "
+            f"{mean:.2f} ps mean, out of the {depth - run_cells} path cells outside the runs. Those cells "
+            "still hold the alignment-mask decrement (line 45), the 32-bit `be`/`lsb` arithmetic and the "
+            "sticky-mask decrement (lines 52-62) and the separate 32-bit rounding and packing add (line 66). "
+            "A decoded mask, a narrow shift-amount path and rounding folded into the significand add each "
+            "take one carry-propagate stage off the path."
+        )
+    else:
+        rest = "The runs alone account for more than that."
     same_b = a["endpoint"] == b["endpoint"]
     endpoint_note = (
         "Segment (b) ends at the same register."
@@ -656,23 +738,34 @@ def _pstar_block(record):
         "`(28'd1 << (lsb - 1)) - 1` (lines 52-62). "
         "The result is packed with a 32-bit add (line 66). "
         "`rtl/mx_pe.sv` lines 61 and 72 put `f_first[rp]` in front of the x operand.",
-        "- RTL-local headroom, not implemented. "
+        "- RTL-local headroom: analysis only, not implemented. "
         f"Measured: taking the `f_first[rp]` select off this path, for example by registering "
         f"the head tag's first bit, changes no cycle count and can gain at most the operand-select "
-        f"delay, {seg['operand_select_ps']:.2f} ps. "
-        f"Measured serial runs on this cone: {serial_bits}. "
-        f"Total {serial_total:.2f} ps, {serial_pct:.1f}% of the {cone_b:.2f} ps fp32_add cone. "
-        f"Hypothesis: a restructured single-cycle `fp32_add` with the same function and the same "
-        f"RNE and subnormal behaviour is not expected to cut this {period:.0f} ps period by 20% "
-        f"(at least {twenty:.0f} ps). The cone is {depth} cells at {mean:.2f} ps mean delay. "
-        f"The serial runs total {serial_total:.2f} ps, and the longest is "
-        f"{longest['delay_ps']:.2f} ps ({longest['length']} cells), which is under {twenty:.0f} ps. "
-        "That total is the delay of those chains, not a measured saving from removing them. "
-        "The same function still has the magnitude compare before the exponent subtract "
-        "(`rtl/fp32_add.sv` lines 32-43), the alignment mask `(27'd1 << d) - 27'd1` (line 45), "
-        "the 28-bit add (line 48), the 28-step priority loop (line 51), the sticky mask "
-        "(lines 52-62) and the 32-bit packing add (line 66). Shortening those chains leaves a "
-        "single-cycle add on the path. Nothing was implemented.",
+        f"delay, {seg['operand_select_ps']:.2f} ps.",
+        "",
+        "Serial runs measured on this path (`critical_path.serial_runs`, cut from the excerpt "
+        f"`docs/results/ppa_p3/{_run_name(record)}.path.txt`): maximal runs of three or more consecutive "
+        "cone cells that are all carry/ripple cells (AO21, OA21, AO221, OA211 and their inverting forms) "
+        "or all wide OR/AND cells (OR3 to OR5, AND3 to AND5).",
+        "",
+        "| class | first | last | length | delay (ps) |",
+        "|---|---|---|---:|---:|",
+        *serial_rows,
+        "",
+        f"Total {serial_total:.2f} ps in {run_cells} of the path's {depth} cells, "
+        f"{serial_pct:.1f}% of the {cone_b:.2f} ps fp32_add cone.",
+        "",
+        f"Hypothesis: a restructured single-cycle `fp32_add` (same function, same RNE and subnormal "
+        f"results, still one accumulation per cycle) is expected to cut P* by 20% or more, that is by at "
+        f"least {twenty:.0f} ps from {period:.0f} ps. Estimate from the runs above: the carry/ripple runs in "
+        f"parallel-prefix form (ceil(log2(n+1)) levels for an n-cell run, at that run's own mean cell delay) "
+        f"take out about {est['prefix_ps']:.2f} ps. The wide OR/AND run right after the operand select is "
+        "already a reduction tree; it is consistent with the 31-bit magnitude compare that lines 32-43 put "
+        "in front of the exponent subtract, and computing the exponent difference alongside that compare "
+        f"takes it off the path: {est['reorder_ps']:.2f} ps. Together {est['total_ps']:.2f} ps. {rest} "
+        "This is an estimate from the measured runs, not a measured result: no restructured `fp32_add` "
+        "was written or synthesised, and changing it would invalidate the phase-3 mutation, formal, "
+        "coverage and tile PPA records.",
         "",
     ])
 
@@ -784,13 +877,13 @@ def _paragraphs(records, area):
             lines.append("")
             if e4.get("dff_cells") is not None and e5.get("dff_cells") is not None:
                 dff_d = int(e5["dff_cells"]) - int(e4["dff_cells"])
-                bit_d = int(e5["sw_scaled_register_bits"]) - int(e4["sw_scaled_register_bits"])
+                bits4, bits5 = register_bits_from_rtl((ROOT / "rtl/mx_dot8.sv").read_text())
                 lines.append(
                     "The flip-flop growth is a measurement. "
-                    f"DFFHQNx cells are {int(e4['dff_cells'])} for E4M3 and {int(e5['dff_cells'])} for E5M2, "
-                    f"{dff_d} more. The SW-scaled pipeline registers in `rtl/mx_dot8.sv` are "
-                    f"`s0_ps` (8×SW) and `s1_s.mag` (SW): {int(e4['sw_scaled_register_bits'])} bits and "
-                    f"{int(e5['sw_scaled_register_bits'])} bits, {bit_d} more."
+                    f"Flip-flop cells (`dff_cells`, counted from `synth_stat.txt`) are {int(e4['dff_cells'])} "
+                    f"for E4M3 and {int(e5['dff_cells'])} for E5M2, {dff_d} more. The SW-scaled pipeline "
+                    "registers in `rtl/mx_dot8.sv` are "
+                    f"`s0_ps` (8×SW) and `s1_s.mag` (SW): {bits4} bits and {bits5} bits, {bits5 - bits4} more."
                 )
                 lines.append("")
         else:
@@ -968,10 +1061,10 @@ def _axi_and_array(records, area, tile0, e4, e5):
 
 
 def _experiments(records):
-    lines = ["## Flow experiments and the pre-WP05 tile run", ""]
+    lines = ["## Flow experiments and the earlier-RTL tile run", ""]
     experiments = [r for r in records if r.get("experiment")]
     if not experiments:
-        lines.append("No flow-knob experiment was run, and the pre-WP05 tile run is not in the records.")
+        lines.append("No flow-knob experiment was run, and the earlier-RTL tile run is not in the records.")
         lines.append("")
         return lines
     for record in experiments:
@@ -1058,7 +1151,9 @@ def render(records, area=None) -> str:
         "## Sweep history",
         "",
         "A period meets when WNS is at least zero. Elapsed time is the ORFS `Total` line in `flow.log`. "
-        "The pre-WP05 row is the FMT 0 tile at 1100 ps on the RTL before WP04/WP05; it is not a result.",
+        "The `mx_tile_axi_f0_p1100_pre_wp05` row is the FMT 0 tile at 1100 ps on the RTL of b13bc30, before "
+        "the later changes to `rtl/mx_tile.sv`, `rtl/mx_csr.sv` and `rtl/mx_tile_axi.sv`; it is an experiment, "
+        "not a result.",
         "",
         "| run | period (ps) | WNS (ps) | TNS (ps) | met | elapsed (s) | hold WNS (ps) | DRC | note |",
         "|---|---:|---:|---:|:---:|---:|---:|---:|---|",
@@ -1157,8 +1252,32 @@ def main(argv):
     ap.add_argument("--dirty", choices=["true", "false"])
     ap.add_argument("--attach-sta", help="sta_paths.sh log to merge into --out")
     ap.add_argument("--attach-serial", help="finish report whose setup path is stored as serial_runs")
+    ap.add_argument("--excerpt", help="ORFS output directory whose first setup path is written to --out")
+    ap.add_argument("--attach-dff", help="ORFS output directory whose synth_stat.txt gives dff_cells for --out")
     ap.add_argument("--stdout", action="store_true", help="print the report instead of writing it")
     args = ap.parse_args(argv)
+    if args.excerpt:
+        if not args.out:
+            raise SystemExit("--excerpt needs --out")
+        text = setup_excerpt(_finish_report(Path(args.excerpt)).read_text(errors="replace"))
+        Path(args.out).write_text(text)
+        path = parse_setup_path(text)
+        print(f"wrote {args.out}: {path['startpoint']} -> {path['endpoint']}, slack {path['slack_ps']}, "
+              f"{path['cone_cells']} cone cells")
+        return 0
+    if args.attach_dff:
+        if not args.out:
+            raise SystemExit("--attach-dff needs --out")
+        stats = sorted((Path(args.attach_dff) / "work/reports").rglob("synth_stat.txt"))
+        if not stats:
+            raise SystemExit(f"no synth_stat.txt under {args.attach_dff}")
+        out = Path(args.out)
+        record = json.loads(out.read_text())
+        before = record.get("dff_cells")
+        attach_dff(record, stats[0].read_text(errors="replace"))
+        out.write_text(json.dumps(record, indent=1) + "\n")
+        print(f"{out}: dff_cells {before} -> {record['dff_cells']} from {stats[0]}")
+        return 0
     if args.attach_serial:
         if not args.out:
             raise SystemExit("--attach-serial needs --out")

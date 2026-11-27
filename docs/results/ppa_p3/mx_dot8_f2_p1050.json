@@ -79,6 +79,5 @@
   "XOR": 86.284,
   "chip": 3025.204
  },
- "dff_cells": 1233,
- "sw_scaled_register_bits": 630
+ "dff_cells": 1233
 }
