@@ -11,8 +11,9 @@ architectures or FMT values it applies to.
 
 `tools/mutation.sh` and `tools/mutation_p3.sh` archive that commit (`git archive`) into a scratch
 copy, apply the patch with `git apply`, and classify with `mut_classify.py` or `mut_classify_p3.py` from that archive.
-Cocotb, UVM and formal each run under `timeout`. A checker that crashes or prints nothing becomes
-a `CLASSIFY-FAILED` row. `PROPS=0` (the `--noprops` runs) leaves the bound properties out of cocotb
+Cocotb, UVM and formal each run under `timeout`. A classifier that exits non-zero or prints nothing
+becomes a `CLASSIFY-FAILED` row. A checker whose log has no usable result is `invalid`. `PROPS=0`
+(the `--noprops` runs) leaves the bound properties out of cocotb
 and UVM; formal still compiles them. The UVM test names are the lines of `uvm/tests.list` and
 `uvm/tile/tests.list` at that commit.
 
