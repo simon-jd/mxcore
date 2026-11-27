@@ -78,6 +78,22 @@ def test_p3_there_are_patches():
     assert len(P3_PATCHES) >= 10
 
 
+NEW_MUTANT_DESCRIPTIONS = (
+    "SOFT_RESET leaves ERR",
+    "OUT_PENDING = serializer busy",
+    "KB loses KMINUS1[9:6]",
+    "TVALID not gated in reset",
+)
+
+
+def test_step7_mutants_declare_their_bugs():
+    """The four checks added for reset, STATUS and KB each have a mutant, on every FMT."""
+    headers = [p.read_text().splitlines()[0] for p in P3_PATCHES]
+    for desc in NEW_MUTANT_DESCRIPTIONS:
+        hits = [h for h in headers if desc in h and "[FMT 0,1,2]" in h]
+        assert len(hits) == 1, desc
+
+
 @pytest.mark.parametrize("p", P3_PATCHES, ids=lambda p: p.stem)
 def test_p3_patch_applies_and_declares_fmt(p):
     p3_fmts(p)
