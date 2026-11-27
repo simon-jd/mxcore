@@ -131,7 +131,7 @@ def test_readme_phase2_table_is_ppa_md():
             assert cell == f"{best} ps (fails {best - 50})", cell
         else:
             assert best == min(periods), "a period below the fastest met was run and not reported"
-            assert "fails" not in cell, cell
+            assert cell == f"{best} ps (lowest period run)", "an unbracketed fastest period must say so"
 
 
 def count_data_lines(path: Path) -> int:
