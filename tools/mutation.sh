@@ -1,59 +1,68 @@
 #!/usr/bin/env bash
-# Mutation run: for the unmodified design (baseline) and each mutants/*.patch whose header names this ARCH, extract
-# HEAD (git archive, so uncommitted edits cannot leak in) to build/mut<suffix>/<name>/, apply the patch with
-# `git apply` (no fuzz: a stale patch fails loudly), run the cocotb tests, the four UVM tests and the formal tasks
-# for ARCH, and classify with tools/mut_classify.py (caught / missed / invalid; the baseline must be clean).
+# Phase-2 mutation run for one ARCH. The unmodified design (baseline) and each HEAD mutant whose header names this
+# ARCH are extracted with git archive into build/mut_a<ARCH>[_noprops]/<name>/ (a dirty worktree cannot leak in),
+# the patch is applied with git apply (no fuzz), and tools/mut_classify.py from that archive classifies the result.
 #   tools/mutation.sh [--noprops] [ARCH] [patch ...]
-# Summary: build/mut_a<ARCH>[_noprops]/summary.md (first line: the commit); logs: build/mut_a<ARCH>/<name>/*.log
-# --noprops: same without rtl/mx_dot_props.sv in the simulations (black-box checkers only).
+# With no patches, the ARCH-matching mutants/m*.patch files in HEAD are used. Named patches must be in HEAD.
+# --noprops passes PROPS=0 to cocotb and UVM (black-box checkers). Formal always compiles the properties.
+# UVM tests are the lines of uvm/tests.list at HEAD. Summary: build/mut_a<ARCH>[_noprops]/summary.md
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck disable=SC1091
+source "$ROOT/tools/mut_lib.sh"
+mut_init
+
 NOPROPS=0
 if [ "${1:-}" = "--noprops" ]; then NOPROPS=1; shift; fi
 ARCH=${1:-1}
 shift || true
-PATCHES=("$@")
-[ ${#PATCHES[@]} -eq 0 ] && PATCHES=("$ROOT"/mutants/*.patch)
-UVM_TESTS=(directed_test random_test backpressure_test reset_inflight_test)
-TASKS=("prove_a$ARCH" "bmc_a$ARCH")
-OUT="$ROOT/build/mut_a$ARCH"; [ "$NOPROPS" = 1 ] && OUT="${OUT}_noprops"
-mkdir -p "$OUT"
-SUM="$OUT/summary.md"
-HEAD_SHA=$(git -C "$ROOT" rev-parse --short=12 HEAD)
-{ echo "commit $HEAD_SHA, ARCH=$ARCH, noprops=$NOPROPS"
-  echo "| mutant | result | cocotb failures | UVM failures | formal failures |"
-  echo "|---|---|---|---|---|"; } > "$SUM"
-if ! git -C "$ROOT" diff --quiet HEAD -- rtl mutants tests uvm scripts tools formal Makefile; then
-  echo "note: uncommitted changes are ignored; the run uses HEAD ($HEAD_SHA)"
+
+OUT_DIR="$ROOT/build/mut_a$ARCH"
+[ "$NOPROPS" = 1 ] && OUT_DIR="${OUT_DIR}_noprops"
+mut_open_summary "$OUT_DIR" "commit $HEAD_SHA, ARCH=$ARCH, noprops=$NOPROPS"
+
+list=$(mut_archive_lines uvm/tests.list) || { echo "cannot read uvm/tests.list at $HEAD_SHA" >&2; exit 1; }
+mapfile -t UVM_TESTS <<< "$list"
+[ ${#UVM_TESTS[@]} -gt 0 ] || { echo "uvm/tests.list at $HEAD_SHA is empty" >&2; exit 1; }
+TASKS=(prove_a"$ARCH" bmc_a"$ARCH")
+
+if [ $# -eq 0 ]; then
+  mapfile -t PATCHES < <(mut_select_patches 'mutants/m*.patch' ARCH "$ARCH")
+else
+  PATCHES=()
+  for arg in "$@"; do
+    rel="mutants/$(basename "$arg")"
+    git -C "$ROOT" cat-file -e "$HEAD_SHA:$rel" 2>/dev/null || {
+      echo "patch $rel is not in HEAD ($HEAD_SHA)" >&2
+      exit 1
+    }
+    PATCHES+=("$rel")
+  done
 fi
 
-run_one() {  # name, patch-or-empty
-  local name=$1 patch=$2 S="$OUT/$1"
-  rm -rf "$S"; mkdir -p "$S"
-  git -C "$ROOT" archive "$HEAD_SHA" | tar -x -C "$S"   # fixed at start: later commits do not leak in
-  ln -s "$ROOT/.tools" "$S/.tools"
-  ln -s "$ROOT/.venv" "$S/.venv"
-  if [ -n "$patch" ] && ! (cd "$S" && git apply "$patch") > "$S/patch.log" 2>&1; then
-    echo "| $name | PATCH FAILED | | | |" >> "$SUM"; echo "$name: PATCH FAILED"; return
+run_one() {  # name, repo-relative patch or empty
+  local name=$1 rel=$2 t0=$SECONDS
+  MUT_NAME=$name
+  mut_extract "$name" || { echo "$name: extract failed" >&2; exit 1; }
+  if [ -n "$rel" ] && ! mut_apply "$rel"; then
+    mut_simple_row "$name" "PATCH FAILED"
+    echo "$name $((SECONDS - t0))s" >&2
+    return 0
   fi
-  if [ "$NOPROPS" = 1 ]; then
-    sed -i 's| \$(ROOT)/rtl/mx_dot_props.sv||' "$S/tests/cocotb/Makefile"
-    sed -i 's| rtl/mx_dot_props.sv||' "$S/scripts/run-uvm.sh"
-  fi
-  ( cd "$S" && PATH="$ROOT/.venv/bin:$PATH" make -s -C tests/cocotb ARCH="$ARCH" ) > "$S/cocotb.log" 2>&1
+  mut_cocotb "$S/cocotb.log" "ARCH=$ARCH"
+  local t
   for t in "${UVM_TESTS[@]}"; do
-    "$S/scripts/run-uvm.sh" "$t" "$ARCH" 1 > "$S/uvm_$t.log" 2>&1
+    mut_uvm "$S/uvm_$t.log" bash "$S/scripts/run-uvm.sh" "$t" "$ARCH" 1
   done
-  "$S/scripts/formal.sh" "${TASKS[@]}" > "$S/formal.log" 2>&1
-  local row
-  row=$(python3 "$ROOT/tools/mut_classify.py" "$name" "$S" "$ARCH" "${UVM_TESTS[@]}" -- "${TASKS[@]}")
-  echo "$row" >> "$SUM"
-  echo "$row"
+  mut_run "$name" "$MUT_FORMAL_TIMEOUT" "$S/formal.log" bash "$S/scripts/formal.sh" "${TASKS[@]}"
+  mut_classify_row "$name" "$SUM" python3 "$S/tools/mut_classify.py" \
+    "$name" "$S" "$ARCH" "${UVM_TESTS[@]}" -- "${TASKS[@]}"
+  echo "$name $((SECONDS - t0))s" >&2
 }
 
 run_one baseline ""
-for p in "${PATCHES[@]}"; do
-  tag=$(head -1 "$p" | sed -nE 's/^Mutant [^ ]+ \[ARCH ([0-9,]+)\]:.*/\1/p')
-  case ",$tag," in *",$ARCH,"*) run_one "$(basename "$p" .patch)" "$p" ;; *) echo "skip $(basename "$p") (ARCH $tag)" ;; esac
+for rel in "${PATCHES[@]}"; do
+  run_one "$(basename "$rel" .patch)" "$rel"
 done
 echo "summary: $SUM"
+echo "elapsed_s=$SECONDS"

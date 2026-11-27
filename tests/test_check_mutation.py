@@ -69,3 +69,84 @@ def test_regress_has_mutation_mode():
     text = (ROOT / "scripts/regress.sh").read_text()
     assert "--mutation" in text and "check_mutation.py" in text
     assert "regress" in (ROOT / "Makefile").read_text()
+
+
+def test_recorded_row_missing_from_fresh_run(tmp_path):
+    """I17: a mutant that is in the recorded section but absent from the fresh summary is a mismatch."""
+    rows = "\n".join(SUMMARY.splitlines()[1:]) + "\n"
+    extra = "| m9_extra | caught | test_directed | none | none |\n"
+    md = "## Result: 2/2 caught (ARCH=1)\n\n" + rows + extra
+    r = run(tmp_path, SUMMARY, md)
+    assert r.returncode == 1, r.stdout
+    assert "m9_extra" in r.stdout
+
+
+def test_classify_failed_rejected(tmp_path):
+    """A CLASSIFY-FAILED row is not a result, even when the recorded table copies it."""
+    bad = SUMMARY.replace("| caught |", "| CLASSIFY-FAILED |")
+    md = "## Result: 1/1 caught (ARCH=1)\n\n" + "\n".join(bad.splitlines()[1:]) + "\n"
+    r = run(tmp_path, bad, md)
+    assert r.returncode == 1, r.stdout
+    assert "CLASSIFY-FAILED" in r.stdout
+
+
+P3_SUMMARY = """commit 0123456789ab, FMT=1
+| mutant | result | cocotb failures | UVM failures | formal failures |
+|---|---|---|---|---|
+| baseline | clean (expected) | none | none | none |
+| p3_add_ftz | caught | fp32_add:test_directed | tile_directed_test | n/a |
+"""
+
+def _p3_md(fmt1_body, fmt0_body="| baseline | 0 | clean (expected) | none | none | none |\n"
+           "| p3_other | 0 | missed | none | none | none |\n"):
+    return (
+        "# Phase 3\n\n"
+        "### FMT=0: 1/1 caught\n\n"
+        "| mutant | FMT | result | cocotb failures | UVM failures | formal failures |\n"
+        "|---|---|---|---|---|---|\n"
+        f"{fmt0_body}\n"
+        "### FMT=1: 1/1 caught\n\n"
+        "| mutant | FMT | result | cocotb failures | UVM failures | formal failures |\n"
+        "|---|---|---|---|---|---|\n"
+        f"{fmt1_body}"
+    )
+
+
+def test_phase3_summary_matches_its_fmt_section(tmp_path):
+    """M10: a FMT= heading and the extra FMT column in the recorded table."""
+    body = (
+        "| baseline | 1 | clean (expected) | none | none | none |\n"
+        "| p3_add_ftz | 1 | caught | fp32_add:test_directed | tile_directed_test | n/a |\n"
+    )
+    r = run(tmp_path, P3_SUMMARY, _p3_md(body))
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_phase3_wrong_fmt_column(tmp_path):
+    body = (
+        "| baseline | 2 | clean (expected) | none | none | none |\n"
+        "| p3_add_ftz | 2 | caught | fp32_add:test_directed | tile_directed_test | n/a |\n"
+    )
+    assert run(tmp_path, P3_SUMMARY, _p3_md(body)).returncode == 1
+
+
+def test_phase3_recorded_mutant_missing_from_fresh_run(tmp_path):
+    body = (
+        "| baseline | 1 | clean (expected) | none | none | none |\n"
+        "| p3_add_ftz | 1 | caught | fp32_add:test_directed | tile_directed_test | n/a |\n"
+        "| p3_dropped | 1 | caught | axi_f1:test_long_kb | none | none |\n"
+    )
+    r = run(tmp_path, P3_SUMMARY, _p3_md(body))
+    assert r.returncode == 1, r.stdout
+    assert "p3_dropped" in r.stdout
+
+
+def test_phase3_does_not_read_another_fmt(tmp_path):
+    """FMT=0's different rows must not be compared with a FMT=1 summary."""
+    body = (
+        "| baseline | 1 | clean (expected) | none | none | none |\n"
+        "| p3_add_ftz | 1 | caught | fp32_add:test_directed | tile_directed_test | n/a |\n"
+    )
+    assert run(tmp_path, P3_SUMMARY, _p3_md(body)).returncode == 0
+    swapped = P3_SUMMARY.replace("FMT=1", "FMT=0")
+    assert run(tmp_path, swapped, _p3_md(body)).returncode == 1

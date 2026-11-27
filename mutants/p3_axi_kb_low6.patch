@@ -1,0 +1,13 @@
+Mutant p3_axi_kb_low6 [FMT 0,1,2]: KB loses KMINUS1[9:6]
+
+--- a/rtl/mx_tile_axi.sv
++++ b/rtl/mx_tile_axi.sv
+@@ -119,7 +119,7 @@
+       if (job_sent) c_v <= 1'b0;
+     end else begin
+       if (take) begin
+-        if (step == 10'd0) kb_q <= kminus1;
++        if (step == 10'd0) kb_q <= {4'b0, kminus1[5:0]};  // MUTANT: drop KMINUS1[9:6]
+         step <= last ? 10'd0 : step + 10'd1;
+       end
+       pend <= pend + 11'(take && last) - 11'(job_sent);

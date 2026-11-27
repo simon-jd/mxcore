@@ -50,6 +50,15 @@ def test_phase2_paths_include_uvm_tests_list():
         assert "uvm/tests.list" in paths, case
 
 
+def test_mutation_paths_include_mut_lib():
+    """Both runners source tools/mut_lib.sh. A later edit of that file must make mutation.md stale."""
+    for case in ("mutation-phase2", "mutation-phase3"):
+        paths = next(e["paths"] for e in provenance.FRESHNESS if e["case"] == case)
+        assert "tools/mut_lib.sh" in paths, case
+    # 53f1f05 is the runner-contract test, before mut_lib.sh existed. That path is not HEAD.
+    assert provenance.unchanged("53f1f05", ["tools/mut_lib.sh"]) is False
+
+
 def test_uvm_tests_directory_does_not_match_the_list_file():
     """31a56f6..93a717b adds uvm/tests.list and does not change uvm/tests/*.sv."""
     listed = provenance._git("diff", "--quiet", "31a56f6", "93a717b", "--", "uvm/tests.list")

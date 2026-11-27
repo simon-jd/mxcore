@@ -1,0 +1,13 @@
+Mutant p3_csr_soft_keeps_err [FMT 0,1,2]: SOFT_RESET leaves ERR
+
+--- a/rtl/mx_csr.sv
++++ b/rtl/mx_csr.sv
+@@ -105,7 +105,7 @@
+ 
+       // ERR: set wins over W1C; SOFT_RESET clears it and ENABLE
+       if (soft_reset) begin
+-        err    <= '0;
++        // MUTANT: SOFT_RESET leaves ERR
+         enable <= 1'b0;
+       end else begin
+         err <= (err & ~((do_wr && wa == 6'd6 && w_s[0]) ? w_d[1:0] : 2'b00)) | err_set;
