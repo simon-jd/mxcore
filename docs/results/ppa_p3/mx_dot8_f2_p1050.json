@@ -55,7 +55,9 @@
    "NAND": 38.36
   },
   "accumulator_loop": false,
-  "bounds": "mx_dot8 stage 0: decode, the 32 products and the first two adder-tree levels, from the skid-buffer valid to a partial-sum bit."
+  "bounds": "mx_dot8 stage 0: decode, the 32 products and the first two adder-tree levels, from the skid-buffer valid to a partial-sum bit.",
+  "cone_cells": 46,
+  "mean_cell_ps": 21.7
  },
  "experiment": null,
  "synth_cellmix_um2": {

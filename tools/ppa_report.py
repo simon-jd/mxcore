@@ -83,6 +83,23 @@ def _finish_report(outdir: Path) -> Path:
     return found[0]
 
 
+def _cell_output_arc(line, pin, endpoint):
+    """True for a mapped cell's output pin on the combinational cone.
+
+    A full OpenROAD path line has fanout, cap, slew, delay and time (five numbers)
+    on an output arc, and slew, delay and time (three) on an input pin. The short
+    report has delay and time only, and every such line between the launch Q and
+    the endpoint D is one output arc. The endpoint D pin is the capture pin.
+    """
+    if "/" not in pin or pin.endswith("/CLK"):
+        return False
+    if pin.startswith(endpoint) and pin.endswith("/D"):
+        return False
+    prefix = line[:line.rfind(pin)]
+    nnums = len(re.findall(r"-?\d+(?:\.\d+)?", prefix))
+    return nnums >= 5 or nnums == 2
+
+
 def parse_setup_path(text: str) -> dict:
     """Worst setup path (the first report_checks -path_delay max) and its delay split."""
     parts = text.split("finish report_checks -path_delay max")
@@ -105,6 +122,7 @@ def parse_setup_path(text: str) -> dict:
 
     launch = q_time = cone_start = None
     cells = []
+    cone_cells = 0
     in_cone = False
     for ln in section.splitlines():
         if "data arrival time" in ln:
@@ -132,6 +150,8 @@ def parse_setup_path(text: str) -> dict:
             continue
         tm = re.search(r"\(([A-Za-z0-9_]+)\)", ln)
         cells.append((delay, tm.group(1) if tm else "?"))
+        if _cell_output_arc(ln, pin, endp.group(1)):
+            cone_cells += 1
 
     def family(typ):
         if typ.startswith(("FA", "HA")):
@@ -149,6 +169,8 @@ def parse_setup_path(text: str) -> dict:
         hist[key] = hist.get(key, 0.0) + delay
     arrival_ps = float(arrival.group(1))
     comb = None if cone_start is None else arrival_ps - cone_start
+    comb_r = None if comb is None else round(comb, 2)
+    mean = None if not cone_cells or comb_r is None else round(comb_r / cone_cells, 2)
     startpoint, endpoint = start.group(1), endp.group(1)
     same_pe = ".u_pe." in startpoint and ".u_pe." in endpoint and (
         startpoint.split(".u_pe.")[0] == endpoint.split(".u_pe.")[0])
@@ -162,7 +184,9 @@ def parse_setup_path(text: str) -> dict:
         "data_required_ps": float(required.group(1)),
         "launch_clk_ps": launch,
         "clk_to_q_ps": None if launch is None or q_time is None else round(q_time - launch, 2),
-        "combinational_ps": None if comb is None else round(comb, 2),
+        "combinational_ps": comb_r,
+        "cone_cells": cone_cells,
+        "mean_cell_ps": mean,
         "setup_ps": incr("library setup time"),
         "crpr_ps": incr("clock reconvergence pessimism"),
         "fa_ha_ps": round(split["fa_ha"], 2),

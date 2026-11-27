@@ -57,22 +57,5 @@
   "accumulator_loop": true,
   "bounds": "per-PE single-cycle fp32_add. The tag-FIFO read pointer selects the accumulator operand (first k-step adds zero) and whether the sum is written to acc or res, and the path ends in that register. The combinational cone is fp32_add."
  },
- "experiment": null,
- "synth_cellmix_um2": {
-  "AND": 476.489,
-  "AO": 1312.434,
-  "AOI": 434.339,
-  "BUFx": 21.083,
-  "INVx": 1.341,
-  "MAJx": 0.525,
-  "NAND": 65.362,
-  "NOR": 287.998,
-  "OA": 4983.561,
-  "OAI": 821.029,
-  "OR": 312.376,
-  "TIELOx": 0.044,
-  "XNOR": 0.875,
-  "XOR": 0.175,
-  "chip": 53000.589
- }
+ "experiment": null
 }

@@ -125,7 +125,7 @@ At the fastest period each format meets (1050 ps for E4M3, 1050 ps for E5M2), th
 
 The synthesis cell mix of those two runs (Yosys `stat` in `synth_stat.txt`, chip area 2293.492 and 3025.204 µm², equal to the recorded synthesis area) is where the extra E5M2 area goes. Prefixes that grow by more than 1 µm²: XNOR 170.5 µm², FAx 112.7 µm², DFFHQNx 74.9 µm², OA 60.8 µm², INVx 55.6 µm², OR 49.5 µm². XNOR and XOR grow by 195.9 µm², full-adder and half-adder cells by 128.4 µm² (18% of the 731.7 µm² difference), DFFHQNx by 74.9 µm², and AND/AO/AOI/NAND/NOR/OA/OAI/OR together by 257.0 µm². E5M2 forms a 3×3-bit mantissa product shifted into a 70-bit sum; E4M3 forms a 4×4-bit product into a 42-bit sum (`rtl/mx_dot8.sv`). The XNOR/XOR growth is the mantissa multiply, FAx/HAxp is the carry tree, the extra flip-flops hold the wider stage-0 partial sums, and the AND/AO/AOI/NAND/NOR/OA/OAI/OR growth is the alignment into that wider tree. The multiply cells and the alignment cells each grow by more than the carry cells.
 
-Hierarchical synthesis area (no flatten, no place-and-route) from `scripts/synth_area.sh` at commit `cfffc907b25c`. Each number is that module's area including its submodules. It is not the flattened synthesis area in the table above, and it is not a routed area.
+Hierarchical synthesis area (no flatten, no place-and-route) from `scripts/synth_area.sh` at commit `c85a316072c0`. Each number is that module's area including its submodules. It is not the flattened synthesis area in the table above, and it is not a routed area.
 
 One `mx_dot` ARCH 1 (MXFP4, one block per cycle) is 1370.1 µm². One E4M3 `mx_dot8` is 2622.4 µm², 1.91× the MXFP4 dot. One E5M2 `mx_dot8` is 3485.6 µm², 2.54× the MXFP4 dot and 1.33× the E4M3 dot.
 

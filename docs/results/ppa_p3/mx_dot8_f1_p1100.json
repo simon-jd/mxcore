@@ -55,7 +55,9 @@
    "NAND": 32.56
   },
   "accumulator_loop": false,
-  "bounds": "mx_dot8 stage 2: normalise and round, from the stage-1 sign/magnitude register to out_fp32."
+  "bounds": "mx_dot8 stage 2: normalise and round, from the stage-1 sign/magnitude register to out_fp32.",
+  "cone_cells": 40,
+  "mean_cell_ps": 25.21
  },
  "experiment": null,
  "synth_cellmix_um2": {

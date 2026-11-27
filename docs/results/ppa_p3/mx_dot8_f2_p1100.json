@@ -55,7 +55,9 @@
    "XNOR": 46.64
   },
   "accumulator_loop": false,
-  "bounds": "mx_dot8 stage 0: decode, the 32 products and the first two adder-tree levels, from the skid-buffer valid to a partial-sum bit."
+  "bounds": "mx_dot8 stage 0: decode, the 32 products and the first two adder-tree levels, from the skid-buffer valid to a partial-sum bit.",
+  "cone_cells": 43,
+  "mean_cell_ps": 23.87
  },
  "experiment": null,
  "synth_cellmix_um2": {

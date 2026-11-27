@@ -214,6 +214,9 @@ Endpoint: s0_ps[125]$_DFFE_PP_
     assert path["crpr_ps"] == pytest.approx(3.16)
     assert path["fa_ha_ps"] == pytest.approx(0.12 + 22.90)
     assert path["accumulator_loop"] is False
+    # One cell output arc (the half-adder SN). The launch Q and the endpoint D are not in the cone.
+    assert path["cone_cells"] == 1
+    assert path["mean_cell_ps"] == pytest.approx(path["combinational_ps"] / path["cone_cells"])
 
 
 def test_cellmix_parser_sums_prefixes():
@@ -274,6 +277,9 @@ Endpoint: s0_ps[39]$_DFFE_PP_
     assert path["launch_clk_ps"] is None
     assert "skid" not in path["bounds"]
     assert "input port" in path["bounds"]
+    # BUFx Y and HAxp CON. The input port pin and the endpoint D are not cell output arcs.
+    assert path["cone_cells"] == 2
+    assert path["mean_cell_ps"] == pytest.approx(path["combinational_ps"] / path["cone_cells"])
 
 
 def test_stored_input_port_path_matches_the_parser():
@@ -285,6 +291,95 @@ def test_stored_input_port_path_matches_the_parser():
     assert path["fa_ha_ps"] > 0
     assert path["buffer_ps"] > 0
     assert "skid" not in path["bounds"]
+
+
+def test_short_report_counts_cell_output_arcs_not_the_endpoint():
+    """The pre-WP05 finish report prints delay and time only. Each of those lines is one output arc."""
+    text = """
+finish report_checks -path_delay max
+Startpoint: rp$_DFF_
+Endpoint: res$_DFF_
+   0.00    0.00   clock core_clock (rise edge)
+   3.01  223.45 ^ rp$_DFF_/CLK (DFFHQNx2_ASAP7_75t_R)
+  52.05  275.50 ^ rp$_DFF_/QN (DFFHQNx2_ASAP7_75t_R)
+  10.90  286.40 v _221744_/Y (NAND2x1_ASAP7_75t_R)
+  37.98  324.38 v _221746_/Y (OA211x2_ASAP7_75t_R)
+   0.07  324.45 v res$_DFF_/D (DFFHQNx1_ASAP7_75t_R)
+        324.45   data arrival time
+   7.45  400.00   clock reconvergence pessimism
+  -0.11  399.89   library setup time
+        399.89   data required time
+        -75.00   slack (VIOLATED)
+====
+"""
+    path = parse_setup_path(text)
+    assert path["cone_cells"] == 2
+    assert path["combinational_ps"] == pytest.approx(324.45 - 275.50)
+    assert path["mean_cell_ps"] == pytest.approx(path["combinational_ps"] / 2, abs=0.01)
+    # The endpoint D delay stays in the cell-class split. It is not a cone cell.
+    assert path["other_logic_ps"] == pytest.approx(10.90 + 37.98 + 0.07)
+
+
+def test_reparsed_paths_record_cone_depth():
+    """Finish reports that are still on disk were reparsed. The pre-WP05 cone is 100 cells."""
+    want = {
+        "mx_dot8_f1_p1000.json",
+        "mx_dot8_f1_p1050.json",
+        "mx_dot8_f1_p1100.json",
+        "mx_dot8_f2_p1050.json",
+        "mx_dot8_f2_p1100.json",
+        "mx_tile_axi_f0_p1100_pre_wp05.json",
+    }
+    seen = set()
+    for record in records():
+        path = record.get("critical_path") or {}
+        if record["_file"] not in want:
+            continue
+        seen.add(record["_file"])
+        assert path["cone_cells"] > 0, record["_file"]
+        assert path["mean_cell_ps"] == pytest.approx(
+            path["combinational_ps"] / path["cone_cells"], abs=0.01)
+    assert seen == want
+    pre = next(r for r in records() if r["_file"] == "mx_tile_axi_f0_p1100_pre_wp05.json")
+    assert pre["critical_path"]["cone_cells"] == 100
+    assert pre["critical_path"]["mean_cell_ps"] == pytest.approx(18.75)
+
+
+def test_cellmix_prefix_sum_is_the_chip_area():
+    """A prefix mix that drops the scientific-notation rows does not add up to the chip."""
+    for record in records():
+        mix = record.get("synth_cellmix_um2")
+        if not mix:
+            continue
+        chip = float(mix["chip"])
+        total = sum(float(v) for k, v in mix.items() if k != "chip")
+        assert abs(total - chip) / chip <= 0.005, (record["_file"], total, chip)
+        assert abs(chip - float(record["synth_area_um2"])) / float(record["synth_area_um2"]) <= 0.0005, (
+            record["_file"], chip, record["synth_area_um2"])
+
+
+def test_load_records_skips_non_run_json(tmp_path):
+    (tmp_path / "area_hier.json").write_text(json.dumps({"commit": "abc", "dirty": False}))
+    (tmp_path / "notes.json").write_text(json.dumps({"sta": "segments"}))
+    (tmp_path / "mx_dot8_f1_p1050.json").write_text(json.dumps({
+        "design": "mx_dot8", "period_ps": 1050}))
+    found = load_records(tmp_path)
+    assert [r["_file"] for r in found] == ["mx_dot8_f1_p1050.json"]
+
+
+def test_area_hier_provenance_and_not_a_run_record():
+    names = {r["_file"] for r in records()}
+    assert "area_hier.json" not in names
+    area = json.loads((ROOT / "docs/results/ppa_p3/area_hier.json").read_text())
+    assert area["dirty"] is False
+    assert area["orfs_image"] == orfs_image()
+    files = [
+        "rtl/mx_dot.sv", "rtl/mx_dot8.sv", "rtl/fp32_add.sv", "rtl/mx_pe.sv",
+        "rtl/mx_tile.sv", "rtl/mx_csr.sv", "rtl/mx_tile_axi.sv", "scripts/synth_area.sh",
+    ]
+    diff = subprocess.run(
+        ["git", "diff", "--quiet", area["commit"], "HEAD", "--", *files], cwd=ROOT)
+    assert diff.returncode == 0, f"area_hier inputs differ since {area['commit']}"
 
 
 def test_alignment_sentence_names_every_prefix_it_sums():
