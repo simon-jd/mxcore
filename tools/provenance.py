@@ -20,6 +20,7 @@ PHASE2_MUTATION = [
     "rtl/mx_dot_props.sv",
     ":(glob)mutants/m*.patch",
     "tools/mutation.sh",
+    "tools/mut_lib.sh",  # sourced by the runner: patch select, git archive, timeout, PROPS=0
     "tools/gen_mutants.sh",
     "tools/mut_classify.py",
     "tools/check_mutation.py",
@@ -56,6 +57,7 @@ PHASE3_MUTATION = [
     "rtl/mx_tile_axi_props.sv",
     ":(glob)mutants/p3_*.patch",
     "tools/mutation_p3.sh",
+    "tools/mut_lib.sh",  # sourced by the runner: patch select, git archive, timeout, PROPS=0
     "tools/gen_mutants_p3.sh",
     "tools/mut_classify_p3.py",
     "tests/cocotb/bench.py",
