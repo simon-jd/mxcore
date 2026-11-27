@@ -1,6 +1,8 @@
 Produced at commit `578c60ef153a32ed15012b3cd60e3b48cd9aa6a1` (dirty: false).
 
-Command: `make uvm-tile-all FMT=0 SEED=1`, `make uvm-tile-all FMT=1 SEED=1`, `make uvm-tile-all FMT=2 SEED=1`, then `uv run python tools/coverage_report_tile.py --seed 1`.
+Command: `make uvm-tile-all FMT=0 SEED=1`, `make uvm-tile-all FMT=1 SEED=1`, `make uvm-tile-all FMT=2 SEED=1`, then `uv run python tools/coverage_report_tile.py --seed 1 --out <file>` (the file then copied here).
+
+`make coverage-p3` regenerates the file as `build/coverage_p3.md` and exits non-zero if any bin's hit/unhit status differs from this file.
 
 Tools:
 - Verilator: Verilator 5.055 devel rev v5.054-374-gb3a6da96b (mod)

@@ -2,7 +2,7 @@
 
 The pre-fix check (refactor review C1) is `tools/coverage_report_tile.py` on the tile logs from before this
 change: it exits 1 with 155/161, holes dot8.tie_normal_up, dot8.max_abs_S_pos and dot8.max_abs_S_neg for
-FMT 1 and FMT 2. That run is recorded under build/orch/H1-WP06/c1-before.md. Those logs score the bound
+FMT 1 and FMT 2. Those logs score the bound
 probe, so this file does not replay them. It pins the offline classifier and the report rules the fix has
 to meet.
 """
