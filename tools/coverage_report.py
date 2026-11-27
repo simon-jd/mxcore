@@ -6,10 +6,13 @@ Exit status 1 if any required bin has zero hits.
 """
 import argparse
 import re
-import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 CG = "mx_pkg::mx_coverage::"
 PROPS = "tb_top.dut.u_props."
@@ -65,10 +68,6 @@ EXCLUDED = {"0": {"back-to-back acceptance": "ARCH=0 accepts one block per 4 cyc
                                              "consecutive cycles (in_ready drops after an acceptance)"}}
 
 
-def git(*args):
-    return subprocess.run(["git", *args], capture_output=True, text=True).stdout.strip()
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arch", required=True)
@@ -114,7 +113,8 @@ def main():
         if args.append and out.exists():
             out.write_text(out.read_text() + "\n" + text)
         else:
-            out.write_text(text)
+            from tools.provenance import header
+            out.write_text(header(" ".join(sys.argv)) + "\n" + text)
     return 1 if missing else 0
 
 

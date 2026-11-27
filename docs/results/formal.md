@@ -1,44 +1,42 @@
 # Formal results
 
-Produced by `make formal ARCH=N` (`scripts/formal.sh`, which runs `formal/mx_dot.sby`), using:
+Produced at commit `93a717b70768700cdd691539d4a0727370d80110` (dirty: false).
 
-- SymbiYosys and Yosys 0.71+101 (git c20ecc62a) with the yosys-slang plugin (`read_slang --formal`);
-- the Yices 2.8.0 solver (engine `smtbmc yices`);
-- all from OSS CAD Suite 2026-11-24.
+Command: `bash scripts/formal.sh`.
 
-Source: ARCH=1 rows from the commit `h1: coverage plan, SVA and formal` (parent b04bfbc), rerun unchanged with
-the ARCH=0 RTL; ARCH=0 rows from the commit `h1: ARCH=0 micro-architecture` (parent 2c92d21). Logs are in `build/formal/<task>.log`.
+Tools:
+- Verilator: Verilator 5.055 devel rev v5.054-374-gb3a6da96b (mod)
+- Yosys: Yosys 0.71+101 (git sha1 c20ecc62a, Release, Clang /usr/bin/clang++ 21.1.8)
+- SymbiYosys: SBY v0.71-7-gb21f778
+- Yices: Yices 2.8.0
+- Python: Python 3.12.15
+- UVM: 795b5f263c5d440c26e6d3598b406d44dd23fbd9
 
-## Properties (`rtl/mx_dot_props.sv`, bound into every `mx_dot`)
+Engine `smtbmc yices`. Logs are `build/formal/<task>.log`. Depths are the task depths in `formal/mx_dot.sby`. Times are the seconds printed by `scripts/formal.sh`.
+
+## Properties (`rtl/mx_dot_props.sv`, bound into `mx_dot`)
 
 | property | meaning |
 |---|---|
-| `p_out_stable` | if `out_valid && !out_ready` at an edge, then at the next edge `out_valid` is still high and `out_fp32` is unchanged (unless reset is asserted) |
-| `p_no_spurious_out` | an output handshake happens only when (accepted − delivered since reset) > 0 |
-| `p_reset_clears_now` / `_next` | `out_valid` and `in_ready` are low while `rst_n` is low; `out_valid` is low on the edge after reset |
-| `p_bounded_latency` | a transaction accepted at edge t with `out_ready` high from t to t+LAT−1 and no reset gives `out_valid` at t+LAT (LAT = 2 for ARCH=1, 6 for ARCH=0) |
-| `h_count`, `h_front` | helper invariants: the outstanding count equals the transactions held in the design (front end — skid buffer for ARCH=1, input block register and finished-sum holding register for ARCH=0 — plus stage 1 and the output register), and the front-end state is consistent. They make the safety properties inductive. |
+| `p_out_stable` | a stalled output keeps `out_valid` and `out_fp32` |
+| `p_no_spurious_out` | an output handshake only happens when a transaction is outstanding |
+| `p_reset_clears_now` / `_next` | `out_valid` and `in_ready` are low in reset; `out_valid` is low on the edge after reset |
+| `p_bounded_latency` | BMC only. An accept with `out_ready` high reaches `out_valid` at LAT (2 for ARCH=1, 6 for ARCH=0) |
+| `h_count`, `h_front` | helper invariants that make the safety properties inductive |
 
-All properties are gated by `seen_reset`, because the contract requires a reset before use. Properties are
-written as clocked immediate assertions over explicit history registers, not as concurrent SVA sequences: the
-pinned yosys-slang rejects `|->`, `|=>` and `[*n]` ("unsupported SVA feature"). The same file runs in the Verilator
-simulations (cocotb and UVM, `--assert`).
+`c_later_acc` lives in `formal/mx_dot_later.sv` (`rtl/mx_dot_props.sv` is unchanged). Prove tasks compile with `MXP_SAFETY_ONLY`, so they omit `p_bounded_latency`. BMC tasks include it. Cover depth is 16 (ARCH=1) and 24 (ARCH=0).
 
 ## Results
 
 | ARCH | task | mode | depth | result | time |
-|---|---|---|---|---|---|
-| 1 | `prove_a1` | k-induction: p_out_stable, p_no_spurious_out, p_reset_clears_*, h_* | 6 | **PASS** (basecase + induction) | < 1 s |
-| 1 | `bmc_a1` | BMC: all properties including p_bounded_latency | 6 (= LAT + 4) | **PASS** | < 1 s |
-| 1 | `cover_a1` | cover: c_stall3, c_full (3 held), c_reset_busy, c_latency | 16 | **PASS**: all 4 reached (steps 8, 6, 6, 5) | < 1 s |
+|---|---|---|---|---|---:|
+| 1 | `prove_a1` | k-induction | 6 | PASS | 0 s |
+| 1 | `bmc_a1` | BMC, including `p_bounded_latency` | 9 | PASS | 3 s |
+| 1 | `cover_a1` | cover | 16 | PASS | 1 s |
+| 0 | `prove_a0` | k-induction | 6 | PASS | 1 s |
+| 0 | `bmc_a0` | BMC, including `p_bounded_latency` | 14 | PASS | 2 s |
+| 0 | `cover_a0` | cover | 24 | PASS | 1 s |
 
-| 0 | `prove_a0` | k-induction: p_out_stable, p_no_spurious_out, p_reset_clears_*, h_* | 6 | **PASS** (basecase + induction) | < 1 s |
-| 0 | `bmc_a0` | BMC: all properties including p_bounded_latency | 10 (= LAT + 4) | **PASS** | < 1 s |
-| 0 | `cover_a0` | cover: c_stall3, c_full (4 held), c_reset_busy, c_latency | 24 | **PASS**: all 4 reached (steps 12, 16, 9, 9) | < 1 s |
+`cover_a1` reached all five covers: `c_latency` step 5, `c_full` step 6, `c_reset_busy` step 6, `c_stall3` step 8, and `c_later_acc` (`formal/mx_dot_later.sv`) step 6.
 
-The ARCH=0 cover depth is 24 because filling all four holding places (input block, finished sum, stage 1, stalled
-output) needs four accepted blocks at one per 4 cycles; it is first reached at step 16.
-
-During bring-up `bmc_a0` found that the ARCH=0 latency is 6 cycles, not the 5 first written in the RTL header
-(acceptance edge, 4 accumulate edges, the last of which loads stage 1, then the output register). The header,
-`LAT` in the properties and `tools/synth_metrics.py` were corrected to 6; the RTL was not changed.
+`cover_a0` reached all five: `c_latency` step 9, `c_reset_busy` step 9, `c_stall3` step 12, `c_later_acc` step 13, `c_full` step 16.

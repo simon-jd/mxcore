@@ -1,27 +1,21 @@
 # Functional coverage (UVM)
 
-Produced by `make uvm-all ARCH=N SEED=1 && make coverage ARCH=N`, using:
+Produced at commit `93a717b70768700cdd691539d4a0727370d80110` (dirty: false).
 
-- Verilator 5.055 (OSS CAD Suite 2026-11-24, `5.055 devel rev v5.054-374-gb3a6da96b`);
-- UVM 1800.2-2017 1.0 (antmicro/uvm-verilator 795b5f2).
+Command: `make uvm-all ARCH=1 SEED=1 && make coverage ARCH=1` and `make uvm-all ARCH=0 SEED=1 && make coverage ARCH=0`.
 
-Source: ARCH=1 from the commit `h1: coverage plan, SVA and formal` (parent b04bfbc); ARCH=0 from the commit
-`h1: ARCH=0 micro-architecture` (parent 2c92d21). The bins are defined in
-`docs/coverage_plan.md`. Counts are hits per test (seed 1), plus the merged total.
+Tools:
+- Verilator: Verilator 5.055 devel rev v5.054-374-gb3a6da96b (mod)
+- Yosys: Yosys 0.71+101 (git sha1 c20ecc62a, Release, Clang /usr/bin/clang++ 21.1.8)
+- SymbiYosys: SBY v0.71-7-gb21f778
+- Yices: Yices 2.8.0
+- Python: Python 3.12.15
+- UVM: 795b5f263c5d440c26e6d3598b406d44dd23fbd9
 
-Tests:
-
-- `directed_test`: all 1276 directed vectors, back to back.
-- `random_test`: the first 20000 lines of `random_s1.vec`, with random input gaps and `out_ready` high 50% of
-  cycles.
-- `backpressure_test`: the directed set plus 5000 random vectors, with bursty `out_ready`; 15% of stalls last 50 to
-  80 cycles.
-- `reset_inflight_test`: 3000 random vectors and 40 resets of 1 to 3 cycles, alternating between exactly one and at
-  least two transactions in flight.
-
-For both ARCH values, all four tests pass with 0 UVM_ERROR, with the bound assertions (`rtl/mx_dot_props.sv`) active (`--assert`).
+The four tests in `uvm/tests.list` each printed `MXDOT TEST PASSED` with `UVM_ERROR : 0` and `UVM_FATAL : 0`, for ARCH 1 and ARCH 0, seed 1. Counts below are the Verilator coverage points merged by `tools/coverage_report.py` (the bodies of `build/uvm/coverage_arch1.md` and `build/uvm/coverage_arch0.md` from that run).
 
 ## ARCH=1
+
 
 | required bin | backpressure_test_s1 | directed_test_s1 | random_test_s1 | reset_inflight_test_s1 | total |
 |---|---:|---:|---:|---:|---:|
@@ -55,6 +49,7 @@ Required bins hit: 25/25.
 
 ## ARCH=0
 
+
 | required bin | backpressure_test_s1 | directed_test_s1 | random_test_s1 | reset_inflight_test_s1 | total |
 |---|---:|---:|---:|---:|---:|
 | result NaN | 464 | 105 | 1481 | 199 | 2249 |
@@ -85,6 +80,3 @@ Required bins hit: 25/25.
 
 Required bins hit: 24/24.
 Excluded for ARCH=0: back-to-back acceptance (ARCH=0 accepts one block per 4 cycles; two acceptances are never on consecutive cycles (in_ready drops after an acceptance)).
-
-ARCH=0 accepts one block per 4 cycles, so input gaps and the stall pattern of each test give different
-histograms from ARCH=1, but every required bin is hit.

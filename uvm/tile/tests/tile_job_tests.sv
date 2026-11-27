@@ -7,7 +7,7 @@ class tile_directed_test extends tile_base_test;
     cfg.tvec = $sformatf("vectors/p3/tile_f%0d_directed.tvec", FMT);
     cfg.p_gap = 30; cfg.a_gap_max = 3; cfg.b_gap_max = 3; cfg.c_p_ready = 70;
   endfunction
-  virtual task body(); load_jobs(); run_jobs(jobs); endtask
+  virtual task body(); load_jobs(); run_jobs(jobs); run_kb_gt_64(); endtask
 endclass
 
 class tile_random_test extends tile_base_test;
@@ -76,25 +76,56 @@ class tile_reset_test extends tile_base_test;
     cfg.p_gap = 30; cfg.c_p_ready = 70;
   endfunction
   task one_reset(int kind);
-    env.cov.sample_reset(kind, env.sb.exp.size());
+    // Covergroup only. The probe owns reset.* and reads DUT inflight at the edge, not the scoreboard queue.
+    env.cov.sample_reset(kind, p3cov_pkg::dut_inflight);
     if (kind == 1) soft_reset(); else hw_reset($urandom_range(6, 1));
   endtask
   virtual task body();
     bit done = 0;
+    int unsigned saved_ready;
     load_jobs();
+    saved_ready = env.c_ag.cfg.p_ready;
     fork
       begin run_jobs(jobs); done = 1; end
       for (int n = 0; n < n_resets && !done; n++) begin
         int unsigned w = $urandom_range(1200, 100);
         for (int c = 0; c < w && !done; c++) clk_n(1);
-        // every third reset waits (bounded) for two or more jobs in flight; kinds alternate so both get them
-        if (n % 3 == 0) for (int c = 0; c < 3000 && !done && env.sb.exp.size() < 2; c++) clk_n(1);
+        // n % 3 == 0: hold C until the DUT has >= 2 jobs in flight. Kind is n % 2, so both kinds get one.
+        // n == 1 is soft: hold C until a packet is presented, so SOFT_RESET lands during that packet.
+        if (!done && (n % 3 == 0 || n == 1)) begin
+          env.c_ag.cfg.p_ready = 0;
+          for (int c = 0; c < 20000 && !done; c++) begin
+            if (n % 3 == 0 && p3cov_pkg::dut_inflight >= 2) break;
+            if (n == 1 && p3cov_pkg::c_pkt) break;
+            clk_n(1);
+          end
+        end
+        // n == 2 (hard) and n == 5 (soft): a long A/B gap with C stalled keeps inflight == 1 while the
+        // soft-reset register write is in flight, so the edge still sees one job.
+        if (!done && (n == 2 || n == 5)) begin
+          int stable = 0;
+          env.c_ag.cfg.p_ready = 0;
+          cfg.p_gap = 100;
+          cfg.a_gap_max = 800;
+          cfg.b_gap_max = 800;
+          for (int c = 0; c < 20000 && !done && stable < 8; c++) begin
+            clk_n(1);
+            if (p3cov_pkg::dut_inflight == 1) stable++;
+            else stable = 0;
+          end
+        end
         if (!done) one_reset(n % 2);
+        env.c_ag.cfg.p_ready = saved_ready;
+        cfg.p_gap = 30;
+        cfg.a_gap_max = 3;
+        cfg.b_gap_max = 3;
       end
     join
+    env.c_ag.cfg.p_ready = saved_ready;
     drain();
     check_jobs_reg();
-    // resets while idle
+    // resets while idle: DUT inflight is 0, not the scoreboard queue
+    for (int c = 0; c < 1000 && p3cov_pkg::dut_inflight != 0; c++) clk_n(1);
     one_reset(1);
     one_reset(0);
     // and a final job after both

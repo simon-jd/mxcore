@@ -1,6 +1,6 @@
 """Seeded-bug hygiene (independent review I1, M5): every mutant patch applies to the current RTL without fuzz,
-declares which ARCH it targets, ARCH=0 has its own mutants, and docs/results/mutation.md was produced at a commit
-whose mx_dot RTL and patches equal HEAD's."""
+declares which ARCH it targets, and ARCH=0 has its own mutants. Whether mutation.md still matches HEAD is
+tests/test_results_fresh.py, not this file."""
 import re
 import subprocess
 from pathlib import Path
@@ -53,15 +53,9 @@ def test_gen_mutants_reproduces_patches(tmp_path):
         assert g.read_text() == p.read_text(), p.name
 
 
-def test_mutation_results_match_head():
-    """mutation.md names the commit it was produced at; mx_dot RTL and patches must be unchanged since then."""
+def test_mutation_doc_lists_every_patch():
+    """The phase-2 table still names every patch. Staleness of the recorded commit lives in test_results_fresh."""
     text = (ROOT / "docs/results/mutation.md").read_text()
-    m = re.search(r"Produced at commit `([0-9a-f]{7,40})`", text)
-    assert m, "mutation.md must say 'Produced at commit `<sha>`'"
-    # Phase-2 patches only (m*.patch); the phase-3 p3_*.patch files have their own staleness test below.
-    paths = ["rtl/mx_dot.sv", "rtl/mx_dot_props.sv", ":(glob)mutants/m*.patch", "tools/mutation.sh"]
-    r = git("diff", "--quiet", m.group(1), "HEAD", "--", *paths, check=False)
-    assert r.returncode == 0, f"mutation.md is stale: {paths} changed since {m.group(1)}"
     for arch in ("0", "1"):
         assert re.search(rf"## Result: (\d+)/\1 caught \(ARCH={arch}\)", text), f"no full result for ARCH={arch}"
     for p in PATCHES:
@@ -71,9 +65,6 @@ def test_mutation_results_match_head():
 # ---- phase 3 (mutants/p3_*.patch: mx_dot8, fp32_add, mx_pe, mx_tile, mx_csr, mx_tile_axi) ----
 P3_PATCHES = sorted((ROOT / "mutants").glob("p3_*.patch"))
 FMT_TAG = re.compile(r"^Mutant (\S+) \[FMT ([0-2](?:,[0-2])*)\]: .+")
-P3_PATHS = ["rtl/mx_dot8.sv", "rtl/fp32_add.sv", "rtl/mx_pe.sv", "rtl/mx_tile.sv", "rtl/mx_csr.sv",
-            "rtl/mx_tile_axi.sv", "rtl/mx_dot8_props.sv", "rtl/mx_tile_axi_props.sv", "mutants/",
-            "tools/mutation_p3.sh", "tools/mut_classify_p3.py", "uvm/tile/"]
 
 
 def p3_fmts(p: Path) -> list:
@@ -108,14 +99,11 @@ def test_gen_mutants_p3_reproduces_patches(tmp_path):
         assert g.read_text() == p.read_text(), p.name
 
 
-def test_p3_mutation_results_match_head():
-    """The phase-3 section names its commit; the phase-3 RTL, props and patches must be unchanged since then, and
-    every mutant has a row and an explained result for each FMT it targets."""
+def test_p3_mutation_doc_lists_every_mutant():
+    """Every phase-3 mutant has a row for each FMT it targets. Staleness lives in test_results_fresh."""
     text = (ROOT / "docs/results/mutation.md").read_text()
     m = re.search(r"Phase-3 results produced at commit `([0-9a-f]{7,40})`", text)
     assert m, "mutation.md must say 'Phase-3 results produced at commit `<sha>`'"
-    r = git("diff", "--quiet", m.group(1), "HEAD", "--", *P3_PATHS, check=False)
-    assert r.returncode == 0, f"phase-3 mutation results are stale: {P3_PATHS} changed since {m.group(1)}"
     sec = text[m.start():]
     for f in "012":
         n = sum(f in p3_fmts(p) for p in P3_PATCHES)
