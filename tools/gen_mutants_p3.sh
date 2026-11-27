@@ -44,3 +44,11 @@ mut p3_axi_join_a_only FMT 0,1,2 mx_tile_axi.sv "stream join takes A without wai
   "s/wire          take  = enable \&\& t_in_ready \&\& s_axis_a_tvalid \&\& s_axis_b_tvalid;/wire          take  = enable \&\& t_in_ready \&\& s_axis_a_tvalid;  \/\/ MUTANT/"
 mut p3_csr_err_w1s FMT 0,1,2 mx_csr.sv "ERR is write-1-to-set instead of write-1-to-clear" \
   "s/err <= (err \& ~((do_wr \&\& wa == 6.d6 \&\& w_s\[0\]) ? w_d\[1:0\] : 2.b00)) | err_set;/err <= err | ((do_wr \&\& wa == 6${Q}d6 \&\& w_s[0]) ? w_d[1:0] : 2${Q}b00) | err_set;  \/\/ MUTANT/"
+mut p3_csr_soft_keeps_err FMT 0,1,2 mx_csr.sv "SOFT_RESET leaves ERR" \
+  "s/^        err    <= '0;\$/        \/\/ MUTANT: SOFT_RESET leaves ERR/"
+mut p3_axi_pending_busy FMT 0,1,2 mx_tile_axi.sv "OUT_PENDING = serializer busy" \
+  "s/assign out_pending     = (pend != 11.d0);/assign out_pending     = c_v;  \/\/ MUTANT: serializer busy/"
+mut p3_axi_kb_low6 FMT 0,1,2 mx_tile_axi.sv "KB loses KMINUS1[9:6]" \
+  "s/if (step == 10.d0) kb_q <= kminus1;/if (step == 10${Q}d0) kb_q <= {4${Q}b0, kminus1[5:0]};  \/\/ MUTANT: drop KMINUS1[9:6]/"
+mut p3_axi_tvalid_reset FMT 0,1,2 mx_tile_axi.sv "TVALID not gated in reset" \
+  "s/assign m_axis_c_tvalid = c_v && aresetn;/assign m_axis_c_tvalid = c_v;  \/\/ MUTANT: not gated in reset/"

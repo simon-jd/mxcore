@@ -1,0 +1,13 @@
+Mutant p3_axi_pending_busy [FMT 0,1,2]: OUT_PENDING = serializer busy
+
+--- a/rtl/mx_tile_axi.sv
++++ b/rtl/mx_tile_axi.sv
+@@ -101,7 +101,7 @@
+   assign m_axis_c_tvalid = c_v && aresetn;
+   assign m_axis_c_tdata  = c_buf[beat*32 +: 32];
+   assign m_axis_c_tlast  = (beat == 4'd15);
+-  assign out_pending     = (pend != 11'd0);
++  assign out_pending     = c_v;  // MUTANT: serializer busy
+ 
+   always_ff @(posedge aclk) begin
+     if (!aresetn) begin
