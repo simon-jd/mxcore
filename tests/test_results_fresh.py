@@ -1,10 +1,11 @@
 """Every docs/results file is checked against tools/provenance.py, or explicitly delegated.
 
-ppa_p3.md and ppa_p3/ belong to tests/test_ppa_p3.py (WP08). This module does not import that test, and it
-passes whether or not those files exist. An empty input list (regress.md, a dated record) checks that the
+ppa_p3.md and ppa_p3/ belong to tests/test_ppa_p3.py. This module does not import that test, and it passes
+whether or not those files exist. An empty input list (regress.md, a dated record) checks that the
 recorded commit exists and does not run `git diff` with no paths.
 """
-import sys
+import re
+from pathlib import Path
 
 import pytest
 
@@ -28,8 +29,11 @@ def test_ppa_p3_is_delegated_whether_or_not_it_exists():
     assert "docs/results/ppa_p3.md" not in docs
     assert provenance.is_delegated("docs/results/ppa_p3.md")
     assert provenance.is_delegated("docs/results/ppa_p3/arch.md")
-    assert "test_ppa_p3" not in sys.modules
-    # The files may be absent (this WP) or present (WP08 merged). Either way they are not checked here.
+    # The delegation must not depend on the PPA test: this file does not import it. pytest imports every test
+    # module of a full run, so sys.modules says nothing; the source does.
+    src = Path(__file__).read_text()
+    assert not re.search(r"^\s*(from|import)\s+\S*test_ppa_p3", src, re.M)
+    # The files may be absent or present. Either way they are not checked here.
 
 
 @pytest.mark.parametrize("entry", provenance.FRESHNESS, ids=lambda e: e["case"])
