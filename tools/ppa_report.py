@@ -598,8 +598,19 @@ def _pstar_block(record):
     twenty = 0.2 * period
     depth = path["cone_cells"]
     mean = path["mean_cell_ps"]
-    levels = twenty / mean if mean else None
     hist = ", ".join(f"{k} {v:.0f}" for k, v in path.get("cell_delay_ps", {}).items())
+    serial = path["serial_runs"]
+    serial_total = float(serial["total_delay_ps"])
+    cone_b = float(b["combinational_ps"])
+    serial_pct = 100.0 * serial_total / cone_b
+    longest = max(serial["runs"], key=lambda item: item["delay_ps"])
+
+    def _run_class(name):
+        return "carry/ripple" if name == "carry_ripple" else "wide OR/AND"
+
+    serial_bits = ", ".join(
+        f"{_run_class(item['class'])} length {item['length']} {item['delay_ps']:.2f} ps"
+        for item in serial["runs"])
     same_b = a["endpoint"] == b["endpoint"]
     endpoint_note = (
         "Segment (b) ends at the same register."
@@ -649,14 +660,19 @@ def _pstar_block(record):
         f"Measured: taking the `f_first[rp]` select off this path, for example by registering "
         f"the head tag's first bit, changes no cycle count and can gain at most the operand-select "
         f"delay, {seg['operand_select_ps']:.2f} ps. "
+        f"Measured serial runs on this cone: {serial_bits}. "
+        f"Total {serial_total:.2f} ps, {serial_pct:.1f}% of the {cone_b:.2f} ps fp32_add cone. "
         f"Hypothesis: a restructured single-cycle `fp32_add` with the same function and the same "
-        f"RNE and subnormal behaviour would have to remove {twenty:.0f} ps to cut this "
-        f"{period:.0f} ps period by 20%. At {mean:.2f} ps per cell that is "
-        f"{levels:.1f} levels of this {depth}-cell cone. "
-        "Examples of that restructure are deciding the swap from the exponent difference computed "
-        "alongside the compare, decoder masks in place of the two decrements, a narrow leading-one "
-        "and shift-amount path, and the rounding increment on 24 bits. "
-        "The basis is the depth above and those serial chains. It is not a measured result.",
+        f"RNE and subnormal behaviour is not expected to cut this {period:.0f} ps period by 20% "
+        f"(at least {twenty:.0f} ps). The cone is {depth} cells at {mean:.2f} ps mean delay. "
+        f"The serial runs total {serial_total:.2f} ps, and the longest is "
+        f"{longest['delay_ps']:.2f} ps ({longest['length']} cells), which is under {twenty:.0f} ps. "
+        "That total is the delay of those chains, not a measured saving from removing them. "
+        "The same function still has the magnitude compare before the exponent subtract "
+        "(`rtl/fp32_add.sv` lines 32-43), the alignment mask `(27'd1 << d) - 27'd1` (line 45), "
+        "the 28-bit add (line 48), the 28-step priority loop (line 51), the sticky mask "
+        "(lines 52-62) and the 32-bit packing add (line 66). Shortening those chains leaves a "
+        "single-cycle add on the path. Nothing was implemented.",
         "",
     ])
 

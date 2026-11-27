@@ -576,3 +576,18 @@ def test_pstar_serial_runs_match_the_finish_report_and_leave_the_path():
     assert runs["total_delay_ps"] == pytest.approx(
         sum(item["delay_ps"] for item in runs["runs"]))
     assert runs["total_delay_ps"] > 0
+
+
+def test_pstar_headroom_states_whether_twenty_percent_is_expected():
+    """The hypothesis says whether a restructured fp32_add is expected to cut P* by 20%."""
+    text = render(records())
+    parts = re.split(r"(?=^### )", text, flags=re.M)
+    pstar = next(p for p in parts if p.startswith("### `mx_tile_axi_f0_p1950`"))
+    hyp = pstar.split("Hypothesis:", 1)[1]
+    has_not = "is not expected to" in hyp
+    has_yes = "is expected to" in hyp.replace("is not expected to", "")
+    assert has_not != has_yes
+    record = next(r for r in records() if r["_file"] == "mx_tile_axi_f0_p1950.json")
+    total = record["critical_path"]["serial_runs"]["total_delay_ps"]
+    assert f"{total:.2f} ps" in pstar
+    assert f"{total:.2f} ps" in hyp
