@@ -24,9 +24,10 @@ accumulate block results in FP32 (`fp32_add`, K order, from +0), and an AXI4-Str
 | worst setup slack at 1100 ps | +4.2 ps | +16.4 ps |
 | power (OpenROAD, default activity) | 3.25 mW | 1.90 mW |
 | throughput per area | **8.30·10⁵ blocks/s/µm²** | 4.45·10⁵ blocks/s/µm² |
-| fastest period met (50 ps sweep) | 1100 ps (fails 1050) | 1000 ps |
+| fastest period met (50 ps sweep) | 1100 ps (fails 1050) | 1000 ps (lowest period run) |
 
-The fastest period is the one where post-route slack is non-negative.
+The fastest period is the one where post-route slack is non-negative. The sweep started at 1000 ps, so ARCH=0
+was not run below it (its slack there is +1.2 ps).
 
 Verification (seed 1, both ARCH):
 

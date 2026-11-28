@@ -80,7 +80,7 @@ Mechanism: probe modules bound into the RTL (`uvm/tile/p3cov_bind.sv`, observe o
 component count named bins in `p3cov_pkg`; every `uvm/tile` test prints them as `[P3COV] <bin> <n>`.
 `tools/coverage_report_tile.py` adds them up over the 8 tests of each FMT and writes
 `docs/results/coverage_p3.md`; it exits 1 if a required bin is empty for a format it applies to.
-Directed FP8 corner blocks come from `vectors/tile_f<FMT>_corner.tvec` (`tile_corner_test`).
+Directed FP8 corner blocks come from `vectors/p3/tile_f<FMT>_corner.tvec` (`tile_corner_test`).
 
 Required bins (FMT 0 = MXFP4 tile, 1 = E4M3, 2 = E5M2):
 
@@ -91,16 +91,16 @@ Required bins (FMT 0 = MXFP4 tile, 1 = E4M3, 2 = E5M2):
 | FP8 rounding | tie up (to even), tie down, guard+sticky, sticky only | 1, 2 |
 | FP8 range | S = +/-32*IMAX^2, E4M3 0x7E (448) element, FP8 subnormal element | 1, 2; 0x7E 1 only |
 | accumulation (mx_pe) | -0 block in, cancel to +0, subnormal partial sum, finite overflow to Inf, NaN after step 0 | all |
-| tile | KB = 1, KB >= 32, back-to-back jobs, k-step taken while C drains | all |
+| tile | KB = 1, KB >= 32, KB > 64, back-to-back jobs, k-step taken while C drains | all |
 | AXI-Stream | A first, B first, same cycle; C stall >= 3 and >= 50 cycles; TLAST early/late on A and on B | all |
 | control | ENABLE cleared and set mid-job, KMINUS1 written while BUSY | all |
-| reset | aresetn and SOFT_RESET, each with 0, 1, >= 2 jobs in flight | all |
+| reset | aresetn and SOFT_RESET, each with 0, 1, >= 2 jobs in flight; SOFT_RESET while a C packet is presented | all |
 | CSR | read and write (OKAY) of each of the 7 registers, SLVERR read and write | all |
 
 Exclusions:
 - Inf elements in E4M3 and in FMT 0: neither format has an Inf encoding.
 - Mixed formats in one tile: FMT is a build parameter (contracts/mx_tile.md).
-- KB > 1024: KMINUS1 is 10 bits; KB = 1024 is reachable but the bins stop at ">= 32".
+- KB > 1024: KMINUS1 is 10 bits; KB = 1024 is reachable but the largest bin is "> 64".
 - More than one outstanding AXI-Lite transaction: the slave accepts one at a time by contract; the driver
   never issues more.
 - FP8 rounding bins for FMT 0: the MXFP4 tile uses the phase-1/2 `mx_dot`, whose rounding and special-value

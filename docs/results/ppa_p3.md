@@ -26,7 +26,7 @@ Cell area is the standard-cell area after synthesis and after routing. Core area
 
 ## Sweep history
 
-A period meets when WNS is at least zero. Elapsed time is the ORFS `Total` line in `flow.log`. The `mx_tile_axi_f0_p1100_pre_wp05` row is the FMT 0 tile at 1100 ps on the RTL of b13bc30, before the later changes to `rtl/mx_tile.sv`, `rtl/mx_csr.sv` and `rtl/mx_tile_axi.sv`; it is an experiment, not a result.
+A period meets when WNS is at least zero. Elapsed time is the ORFS `Total` line in `flow.log`. The `mx_tile_axi_f0_p1100_bd8baba` row is the FMT 0 tile at 1100 ps on the RTL of b13bc30, before the later changes to `rtl/mx_tile.sv`, `rtl/mx_csr.sv` and `rtl/mx_tile_axi.sv`; it is an experiment, not a result.
 
 | run | period (ps) | WNS (ps) | TNS (ps) | met | elapsed (s) | hold WNS (ps) | DRC | note |
 |---|---:|---:|---:|:---:|---:|---:|---:|---|
@@ -36,7 +36,7 @@ A period meets when WNS is at least zero. Elapsed time is the ORFS `Total` line 
 | mx_dot8_f2_p1000 | 1000 | -21.87 | -121.08 | no | 378 | 35.26 | 0 |  |
 | mx_dot8_f2_p1050 | 1050 | 6.44 | 0.00 | yes | 297 | 35.71 | 0 | reused |
 | mx_dot8_f2_p1100 | 1100 | 15.94 | 0.00 | yes | 445 | 35.64 | 0 | reused |
-| mx_tile_axi_f0_p1100_pre_wp05 | 1100 | -831.93 | -745156.00 | no | 3105 | 9.26 | 0 | pre-WP05 |
+| mx_tile_axi_f0_p1100_bd8baba | 1100 | -831.93 | -745156.00 | no | 3105 | 9.26 | 0 | earlier-RTL |
 | mx_tile_axi_f0_p1900 | 1900 | -14.97 | -136.68 | no | 2228 | 28.16 | 0 |  |
 | mx_tile_axi_f0_p1950 | 1950 | 18.62 | 0.00 | yes | 1835 | 33.81 | 0 |  |
 | mx_tile_axi_f0_p2000 | 2000 | 19.68 | 0.00 | yes | 2566 | 27.83 | 0 |  |
@@ -125,7 +125,7 @@ Hypothesis: a restructured single-cycle `fp32_add` (same function, same RNE and 
 - Cell delay on the combinational cone (ps), largest first: OA 404, AO 402, AND 309, OR 281, HAxp 164, INVx 72, BUFx 70, XNOR 69.
 - Accumulator loop: yes. per-PE single-cycle fp32_add. The tag-FIFO read pointer selects the accumulator operand (first k-step adds zero) and whether the sum is written to acc or res, and the path ends in that register. The combinational cone is fp32_add. This path was not analysed beyond the cell-class split.
 
-### `mx_tile_axi_f0_p1100_pre_wp05`  period 1100 ps, WNS -831.93 ps (violates)
+### `mx_tile_axi_f0_p1100_bd8baba`  period 1100 ps, WNS -831.93 ps (violates)
 
 - Startpoint: `u_tile.g_row[0].g_col[0].u_pe.rp[0]$_SDFFE_PN0P_`
 - Endpoint: `u_tile.g_row[0].g_col[0].u_pe.res[24]$_DFFE_PP_`
@@ -155,7 +155,7 @@ The second comparison is E4M3 against E5M2, at the fastest period each dot meets
 
 `rtl/mx_dot8.sv` sets MB to 4 for E4M3 and 3 for E5M2, PW to 36 and 64, and SW to 42 and 70. The mantissa product is 4×4 bits for E4M3 and 3×3 bits for E5M2, so the E5M2 multipliers are smaller. The extra E5M2 area is not in the multipliers.
 
-The synthesis cell mix of those two runs (Yosys `stat` in `synth_stat.txt`, chip area 2293.492 and 3025.204 µm², equal to the recorded synthesis area) is the measured delta. Prefixes that grow by more than 1 µm²: XNOR 170.5 µm², FAx 112.7 µm², DFFHQNx 74.9 µm², OA 60.8 µm², INVx 55.6 µm², OR 49.5 µm². XNOR and XOR change by 195.9 µm² and full-adder and half-adder cells by 128.4 µm². That growth is consistent with the wider product shift into PW, the 70-bit adder tree (XOR/XNOR and FA/HA), the wider stage registers and the wider normalise and round. That placement of the cells is a hypothesis.
+The synthesis cell mix of those two runs (Yosys `stat` in `synth_stat.txt`, chip area 2293.492 and 3025.204 µm², equal to the recorded synthesis area) is the measured delta. The six largest of the 15 prefixes that grow by more than 1 µm²: XNOR 170.5 µm², FAx 112.7 µm², DFFHQNx 74.9 µm², OA 60.8 µm², INVx 55.6 µm², OR 49.5 µm². XNOR and XOR change by 195.9 µm² and full-adder and half-adder cells by 128.4 µm². That growth is consistent with the wider product shift into PW, the 70-bit adder tree (XOR/XNOR and FA/HA), the wider stage registers and the wider normalise and round. That placement of the cells is a hypothesis.
 
 The flip-flop growth is a measurement. Flip-flop cells (`dff_cells`, counted from `synth_stat.txt`) are 976 for E4M3 and 1233 for E5M2, 257 more. The SW-scaled pipeline registers in `rtl/mx_dot8.sv` are `s0_ps` (8×SW) and `s1_s.mag` (SW): 378 bits and 630 bits, 252 more.
 
@@ -174,7 +174,7 @@ FMT 1 misses 1950 ps (WNS -14.26 ps, achieved 1964.3 ps, routed area 42502.20 µ
 
 ## Flow experiments and the earlier-RTL tile run
 
-- `mx_tile_axi_f0_p1100_pre_wp05` (pre-WP05): period 1100 ps, WNS -831.93 ps, TNS -745156.00 ps, violates. Adopted: False. Not a result for P*. Completed run build/synth/mx_tile_axi_f0_p1100 (flow.log mtime 2026-11-25 17:45:29 -0800), RTLIL sha1 prefix 22b7350646, on the RTL committed in b13bc30. A run of the same design at HEAD cfffc90 canonicalises to 7e8ba6699c, because rtl/mx_tile.sv, rtl/mx_csr.sv and rtl/mx_tile_axi.sv changed in bf85a4c (2026-11-26 07:12:31 -0800). The source SDC in the work dir still matches synth/constraint_p3.sdc and the Yosys banner matches the pinned image. WNS is -831.9 ps, so the achieved period is 1931.9 ps, and the critical path is the per-PE fp32_add. The incomplete 1950 ps and 2000 ps directories from that day are the same RTLIL prefix and did not finish; they are not records.
+- `mx_tile_axi_f0_p1100_bd8baba` (earlier-RTL): period 1100 ps, WNS -831.93 ps, TNS -745156.00 ps, violates. Adopted: False. Not a result for P*. Completed run build/synth/mx_tile_axi_f0_p1100 (flow.log mtime 2026-11-25 17:45:29 -0800), RTLIL sha1 prefix 22b7350646, on the RTL committed in b13bc30. A run of the same design at HEAD cfffc90 canonicalises to 7e8ba6699c, because rtl/mx_tile.sv, rtl/mx_csr.sv and rtl/mx_tile_axi.sv changed in bf85a4c (2026-11-26 07:12:31 -0800). The source SDC in the work dir still matches synth/constraint_p3.sdc and the Yosys banner matches the pinned image. WNS is -831.9 ps, so the achieved period is 1931.9 ps, and the critical path is the per-PE fp32_add. The incomplete 1950 ps and 2000 ps directories from that day are the same RTLIL prefix and did not finish; they are not records.
 
 Optional step 5 was not run. No tile-only fragment was added, and no flow knob was measured. The flow already uses `abc_speed.script`. The fastest-met tile path (1950 ps, WNS 18.62 ps) is the per-PE `fp32_add` accumulator: combinational 1868.40 ps, of which buffers and inverters are 194.73 ps (10%), full and half adders 185.66 ps, and other mapped logic 1488.00 ps. Clock reconvergence pessimism is 3.01 ps. The 1900 ps run, 50 ps below it, misses by 14.97 ps (achieved period 1914.97 ps) on the same accumulator loop. Whether a placement or clock-tree knob would move the next period step is a hypothesis; this report does not measure one. `synth/config_p3.mk` and `synth/constraint_p3.sdc` are unchanged.
 

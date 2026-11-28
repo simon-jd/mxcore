@@ -147,8 +147,8 @@ def test_results_have_no_hold_or_drc_violation():
         assert record["drc_violations"] == 0, record["_file"]
 
 
-def test_pre_wp05_tile_is_an_experiment():
-    exp = [r for r in records() if r.get("experiment") and r["experiment"].get("name") == "pre-WP05"]
+def test_earlier_rtl_tile_is_an_experiment():
+    exp = [r for r in records() if r.get("experiment") and r["experiment"].get("name") == "earlier-RTL"]
     assert len(exp) == 1
     record = exp[0]
     assert record["design"] == "mx_tile_axi" and int(record["param"]) == 0
@@ -338,7 +338,7 @@ def test_reparsed_paths_record_cone_depth():
         "mx_dot8_f1_p1100.json",
         "mx_dot8_f2_p1050.json",
         "mx_dot8_f2_p1100.json",
-        "mx_tile_axi_f0_p1100_pre_wp05.json",
+        "mx_tile_axi_f0_p1100_bd8baba.json",
     }
     seen = set()
     for record in records():
@@ -350,7 +350,7 @@ def test_reparsed_paths_record_cone_depth():
         assert path["mean_cell_ps"] == pytest.approx(
             path["combinational_ps"] / path["cone_cells"], abs=0.01)
     assert seen == want
-    pre = next(r for r in records() if r["_file"] == "mx_tile_axi_f0_p1100_pre_wp05.json")
+    pre = next(r for r in records() if r["_file"] == "mx_tile_axi_f0_p1100_bd8baba.json")
     assert pre["critical_path"]["cone_cells"] == 100
     assert pre["critical_path"]["mean_cell_ps"] == pytest.approx(18.75)
 
