@@ -1,8 +1,6 @@
-Produced at commit `578c60ef153a32ed15012b3cd60e3b48cd9aa6a1` (dirty: false).
+Produced at commit `95b9e6731367698c105f89a118dc550850e3114e` (dirty: false).
 
-Command: `make uvm-tile-all FMT=0 SEED=1`, `make uvm-tile-all FMT=1 SEED=1`, `make uvm-tile-all FMT=2 SEED=1`, then `uv run python tools/coverage_report_tile.py --seed 1 --out <file>` (the file then copied here).
-
-`make coverage-p3` regenerates the file as `build/coverage_p3.md` and exits non-zero if any bin's hit/unhit status differs from this file.
+Command: `make coverage-p3` ran all eight tile tests at seed 1 for each FMT and `uv run python tools/coverage_report_tile.py --seed 1 --out build/coverage_p3.md --check docs/results/coverage_p3.md`.
 
 Tools:
 - Verilator: Verilator 5.055 devel rev v5.054-374-gb3a6da96b (mod)
@@ -12,7 +10,7 @@ Tools:
 - Python: Python 3.12.15
 - UVM: 795b5f263c5d440c26e6d3598b406d44dd23fbd9
 
-All 8 tests in `uvm/tile/tests.list` passed for FMT 0, 1 and 2 (24 runs, `UVM_ERROR : 0`, `UVM_FATAL : 0`).
+All 24 executions passed with zero UVM errors and zero fatal reports. The verification binaries used unchanged RTL and UVM source trees.
 
 # Phase-3 functional coverage (mx_dot8, mx_pe, mx_tile_axi)
 
