@@ -229,3 +229,49 @@ def test_quantize(fmt):
                 continue
             y = m8.decode(fmt, c) * step
             assert abs(x - y) <= m8.ulp(fmt, abs(xe)) * step / 2
+
+
+@pytest.mark.parametrize("fmt", FMTS)
+def test_seeded_blocks_against_fraction_oracle(fmt):
+    """Build the result independently via public decode, including all special values."""
+    from model.mxref import round_to_fp32_bits
+
+    values = [m8.decode(fmt, c) for c in range(256)]
+    rng = random.Random(7727 + fmt)
+    scales = [0, 1, 53, 126, 127, 128, 150, 254, 255]
+
+    def oracle(a, sa, b, sb):
+        products = []
+        infinity = set()
+        if sa == 255 or sb == 255:
+            return NAN_BITS
+        for x, y in zip(a, b):
+            left, right = values[x], values[y]
+            if left == "nan" or right == "nan":
+                return NAN_BITS
+            if isinstance(left, str) or isinstance(right, str):
+                if left == 0 or right == 0:
+                    return NAN_BITS
+                infinity.add((x ^ y) >> 7)
+            else:
+                products.append(left * right)
+        if len(infinity) > 1:
+            return NAN_BITS
+        if infinity:
+            return POS_INF | infinity.pop() << 31
+        value = sum(products) * Fraction(2) ** (sa + sb - 254)
+        if value == 0:
+            return 0
+        return round_to_fp32_bits(int(value < 0), abs(value))
+
+    for i in range(1536):
+        a, b = ([rng.randrange(256) for _ in range(32)] for _ in range(2))
+        sa, sb = (rng.choice(scales) if i % 2 else rng.randrange(256) for _ in range(2))
+        assert m8.mx_dot8_bits(fmt, a, sa, b, sb) == oracle(a, sa, b, sb)
+
+
+@pytest.mark.parametrize("fmt", FMTS)
+@pytest.mark.parametrize("bad", [-1, 256, 1.25, None])
+def test_late_invalid_code_precedes_nan(fmt, bad):
+    with pytest.raises(ValueError, match="bad code"):
+        m8.mx_dot8_bits(fmt, [0x7f] * 32, 255, [0] * 31 + [bad], 127)

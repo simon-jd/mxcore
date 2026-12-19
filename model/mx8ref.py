@@ -68,6 +68,15 @@ def decode(fmt: int, code: int):
     return Fraction(int_form(fmt, code), 2 ** UNIT[fmt])
 
 
+# Each FP8 format has 256 encodings. Build the finite integer forms once from
+# the public decoder. A missing value marks a NaN or infinity, never a zero.
+_FP8_INTEGER = {
+    fmt: tuple(None if is_nan(fmt, c) or is_inf(fmt, c) else int_form(fmt, c)
+               for c in range(256))
+    for fmt in (FMT_E4M3, FMT_E5M2)
+}
+
+
 def mx_dot8_bits(fmt: int, a: list[int], sa: int, b: list[int], sb: int) -> int:
     """Block dot product per contracts/mx_tile.md section 2 (FMT 1 or 2)."""
     if fmt not in (FMT_E4M3, FMT_E5M2):
@@ -81,20 +90,25 @@ def mx_dot8_bits(fmt: int, a: list[int], sa: int, b: list[int], sb: int) -> int:
             raise ValueError("scale out of range")
     if sa == 0xFF or sb == 0xFF:                                     # 1
         return NAN_BITS
-    if any(is_nan(fmt, c) for c in (*a, *b)):                        # 2
-        return NAN_BITS
-    inf_signs = set()                                                # 3
+    # All 64 codes have been validated, including those after a NaN.
+    values = _FP8_INTEGER[fmt]
+    inf_sign = None
+    S = 0
     for x, y in zip(a, b):
-        if is_inf(fmt, x) or is_inf(fmt, y):
-            other = y if is_inf(fmt, x) else x
-            if not is_inf(fmt, other) and int_form(fmt, other) == 0:
-                return NAN_BITS
-            inf_signs.add(sign(fmt, x) ^ sign(fmt, y))
-    if len(inf_signs) == 2:
-        return NAN_BITS
-    if inf_signs:
-        return NEG_INF if inf_signs.pop() else POS_INF
-    S = sum(int_form(fmt, x) * int_form(fmt, y) for x, y in zip(a, b))  # 4
+        left, right = values[x], values[y]
+        if left is not None and right is not None:
+            S += left * right
+            continue
+        if is_nan(fmt, x) or is_nan(fmt, y) or left == 0 or right == 0:
+            return NAN_BITS
+        # At least one infinity. Keep scanning in case a later product
+        # introduces NaN, zero times infinity, or the opposite infinity.
+        product_sign = (x ^ y) >> 7
+        if inf_sign is not None and inf_sign != product_sign:
+            return NAN_BITS
+        inf_sign = product_sign
+    if inf_sign is not None:
+        return NEG_INF if inf_sign else POS_INF
     if S == 0:                                                       # 5
         return 0
     v = abs(S) * Fraction(2) ** (sa + sb - 254 - 2 * UNIT[fmt])      # 6
