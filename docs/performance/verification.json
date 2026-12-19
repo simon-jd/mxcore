@@ -1,0 +1,239 @@
+{
+  "measured_revision": "95b9e6731367698c105f89a118dc550850e3114e",
+  "initial_model_tests": {
+    "passed": 358,
+    "failed": [
+      "test_results_match_head[coverage-p3]"
+    ]
+  },
+  "provenance_checks_after_refresh": 16,
+  "total_default_stages_verified": 28,
+  "case_counts": {
+    "formal": 19,
+    "uvm": 36,
+    "cocotb": 93
+  },
+  "linux": {
+    "platform": "Intel Core i9-13900K / Ubuntu 26.04.1 x86_64",
+    "gates": {
+      "model-tests": {
+        "tests_passed": 359,
+        "revision": "c76173c199011cd5ef30af1abe9fc4b229119d04"
+      },
+      "lint": "passed",
+      "cocotb_a1": [
+        "test_directed",
+        "test_random_backpressure",
+        "test_backpressure_long",
+        "test_reset_inflight"
+      ],
+      "uvm-all_a1": [
+        "directed_test",
+        "random_test",
+        "backpressure_test",
+        "reset_inflight_test"
+      ],
+      "coverage_a1": {
+        "hit": 25,
+        "total": 25
+      },
+      "uvm-random_a1_s2": [
+        "random_test"
+      ],
+      "uvm-random_a1_s3": [
+        "random_test"
+      ],
+      "formal_a1": [
+        "prove_a1",
+        "bmc_a1",
+        "cover_a1"
+      ],
+      "cocotb_a0": [
+        "test_directed",
+        "test_random_backpressure",
+        "test_backpressure_long",
+        "test_reset_inflight"
+      ],
+      "uvm-all_a0": [
+        "directed_test",
+        "random_test",
+        "backpressure_test",
+        "reset_inflight_test"
+      ],
+      "coverage_a0": {
+        "hit": 24,
+        "total": 24
+      },
+      "uvm-random_a0_s2": [
+        "random_test"
+      ],
+      "uvm-tile-all_f0": [
+        "csr_hw_reset_test",
+        "csr_access_test",
+        "tile_directed_test",
+        "tile_random_test",
+        "tile_backpressure_test",
+        "tile_reset_test",
+        "tile_err_test",
+        "tile_corner_test"
+      ],
+      "uvm-tile-all_f1": [
+        "csr_hw_reset_test",
+        "csr_access_test",
+        "tile_directed_test",
+        "tile_random_test",
+        "tile_backpressure_test",
+        "tile_reset_test",
+        "tile_err_test",
+        "tile_corner_test"
+      ],
+      "uvm-tile-all_f2": [
+        "csr_hw_reset_test",
+        "csr_access_test",
+        "tile_directed_test",
+        "tile_random_test",
+        "tile_backpressure_test",
+        "tile_reset_test",
+        "tile_err_test",
+        "tile_corner_test"
+      ],
+      "coverage-p3": {
+        "hit": 167,
+        "total": 167
+      }
+    }
+  },
+  "macos": {
+    "revision": "c76173c199011cd5ef30af1abe9fc4b229119d04",
+    "platform": "Apple M3 Pro / macOS 27.0.1 arm64",
+    "oss_cad_sha256": "540e20a970cdc0d64d27525cea6d2757070441808f7a9e2cb0b0b78cb1f90058",
+    "gates": {
+      "formal_a0": [
+        "prove_a0",
+        "bmc_a0",
+        "cover_a0"
+      ],
+      "formal-p3": [
+        "prove_f1",
+        "bmc_f1",
+        "cover_f1",
+        "prove_f2",
+        "bmc_f2",
+        "cover_f2",
+        "tile_prove_f0",
+        "tile_prove_f1",
+        "tile_bmc_f0",
+        "tile_bmc_stub_f0",
+        "tile_cover_f0",
+        "stub_bmc_lat2",
+        "stub_bmc_lat3"
+      ],
+      "cocotb-add": [
+        "test_directed",
+        "test_random"
+      ],
+      "cocotb-axi_f0": [
+        "test_csr_reset_values",
+        "test_csr_rw_and_strobes",
+        "test_csr_unmapped_slverr",
+        "test_latency",
+        "test_jobs_directed",
+        "test_stream_skew",
+        "test_backpressure",
+        "test_enable_gating",
+        "test_kminus1_latched",
+        "test_tlast_error",
+        "test_soft_reset_midjob",
+        "test_soft_reset_pulse_tlast",
+        "test_soft_reset_streaming",
+        "test_aresetn_gates_valid",
+        "test_soft_reset_clears_err",
+        "test_status_latency_window",
+        "test_csr_reset_after_write",
+        "test_full_rate",
+        "test_long_kb"
+      ],
+      "cocotb-axi_f1": [
+        "test_csr_reset_values",
+        "test_csr_rw_and_strobes",
+        "test_csr_unmapped_slverr",
+        "test_latency",
+        "test_jobs_directed",
+        "test_stream_skew",
+        "test_backpressure",
+        "test_enable_gating",
+        "test_kminus1_latched",
+        "test_tlast_error",
+        "test_soft_reset_midjob",
+        "test_soft_reset_pulse_tlast",
+        "test_soft_reset_streaming",
+        "test_aresetn_gates_valid",
+        "test_soft_reset_clears_err",
+        "test_status_latency_window",
+        "test_csr_reset_after_write",
+        "test_full_rate",
+        "test_long_kb"
+      ],
+      "cocotb-axi_f2": [
+        "test_csr_reset_values",
+        "test_csr_rw_and_strobes",
+        "test_csr_unmapped_slverr",
+        "test_latency",
+        "test_jobs_directed",
+        "test_stream_skew",
+        "test_backpressure",
+        "test_enable_gating",
+        "test_kminus1_latched",
+        "test_tlast_error",
+        "test_soft_reset_midjob",
+        "test_soft_reset_pulse_tlast",
+        "test_soft_reset_streaming",
+        "test_aresetn_gates_valid",
+        "test_soft_reset_clears_err",
+        "test_status_latency_window",
+        "test_csr_reset_after_write",
+        "test_full_rate",
+        "test_long_kb"
+      ],
+      "cocotb-tile_f0": [
+        "test_latency",
+        "test_tile_directed",
+        "test_tile_random_backpressure",
+        "test_tile_back_to_back",
+        "test_tile_signed_zero",
+        "test_tile_reset_midjob"
+      ],
+      "cocotb-tile_f1": [
+        "test_latency",
+        "test_tile_directed",
+        "test_tile_random_backpressure",
+        "test_tile_back_to_back",
+        "test_tile_signed_zero",
+        "test_tile_reset_midjob"
+      ],
+      "cocotb-tile_f2": [
+        "test_latency",
+        "test_tile_directed",
+        "test_tile_random_backpressure",
+        "test_tile_back_to_back",
+        "test_tile_signed_zero",
+        "test_tile_reset_midjob"
+      ],
+      "cocotb8_f1": [
+        "test_directed",
+        "test_random_backpressure",
+        "test_backpressure_long",
+        "test_reset_inflight"
+      ],
+      "cocotb8_f2": [
+        "test_directed",
+        "test_random_backpressure",
+        "test_backpressure_long",
+        "test_reset_inflight"
+      ],
+      "uvm-random_a0_s3": [
+        "random_test"
+      ]
+    }
+  }
+}

@@ -67,6 +67,8 @@ use the same accumulator. Area per MAC divides the whole cell area by 32 MACs pe
 
 Verification of the phase-3 parts:
 
+- The [host MXFP8 reference model](PERF_REPORT.md) evaluated 334 versus 112 tiles/s across six paired
+  replays while preserving every output bit. The measurements cover the software oracle.
 - **UVM on Verilator, with a UVM register model:** the 8 tile tests pass for FMT 0, 1 and 2 (24 runs, 0 UVM_ERROR),
   and **167/167** applicable phase-3 coverage bins are hit (`docs/results/coverage_p3.md`).
 - **Formal:** all 13 phase-3 SymbiYosys tasks pass: k-induction for `mx_dot8` and the tile protocol, BMC with the
